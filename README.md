@@ -10,7 +10,7 @@
     npm test           # проверка оценки ходов на настоящем Stockfish
     npm run data       # заново собрать базу пазлов и дебютов
 
-Сайт: https://danik2013pro-eng.github.io/vilka-chess/
+Сайт: https://vilkachess.github.io/
 
 Каждый push в ветку `main` сам проверяет, собирает и публикует сайт (`.github/workflows/deploy.yml`).
 
