@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { Chess } from 'chess.js';
+import * as L from '../src/logic.js';
+import { parseInfo } from '../src/engine.js';
+
+const require = createRequire(import.meta.url);
+let waiter = () => {};
+const sf = require('stockfish')('lite-single', line => waiter(line));
+const analyse = (fen, lines = 2, depth = 12) => new Promise(resolve => {
+  const found = [];
+  waiter = line => {
+    const i = parseInfo(line); if (i) found[i.n - 1] = i;
+    if (line.startsWith('bestmove')) resolve(found.filter(Boolean));
+  };
+  sf.processCommand(`setoption name MultiPV value ${lines}`);
+  sf.processCommand(`position fen ${fen}`);
+  sf.processCommand(`go depth ${depth}`);
+});
+async function judge(fen, uci, extra = {}) {
+  const c = new Chess(fen); L.playUci(c, uci);
+  const ctx = { fen, uci, before: await analyse(fen), after: c.isGameOver() ? [] : await analyse(c.fen(), 1), ...extra };
+  const g = L.gradeMove(ctx);
+  return { ...g, text: L.explainMove(ctx, g) };
+}
+test.before(async () => { await new Promise(r => setTimeout(r, 1500)); sf.processCommand('uci'); });
+test.after(() => sf.terminate?.());
+
+test('шансы на победу симметричны', () => {
+  assert.equal(L.winPct({ cp: 0 }), 50);
+  assert.ok(Math.abs(L.winPct({ cp: 150 }) + L.winPct({ cp: -150 }) - 100) < 1e-9);
+  assert.equal(L.winPct({ mate: -3 }), 0);
+});
+test('размен: защищённую пешку ферзём не взять, висящую фигуру можно', () => {
+  assert.equal(L.bestCapture(new Chess('4k3/2p5/3p4/8/8/8/3Q4/4K3 w - - 0 1')).gain, 0);
+  assert.equal(L.bestCapture(new Chess('4k3/8/3n4/8/8/8/3Q4/4K3 w - - 0 1')).gain, 3);
+});
+test('подставленный ферзь - бландер с объяснением', async () => {
+  const r = await judge('rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', 'd1g4');
+  assert.equal(r.grade, 'blunder'); assert.match(r.text, /ферзя на g4/); console.log(r.text);
+});
+test('пропущенный мат в один ход', async () => {
+  const r = await judge('6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1', 'g1f1');
+  assert.ok(L.BAD.has(r.grade)); assert.match(r.text, /мат в 1 ход: Лa8#/); console.log(r.text);
+});
+test('мат на доске - лучший ход', async () => {
+  const r = await judge('6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1', 'a1a8');
+  assert.equal(r.grade, 'best'); assert.equal(r.loss, 0);
+});
+test('жертва ферзя в Опера-партии (16. Фb8+) - бриллиант', async () => {
+  const r = await judge('4kb1r/p2n1ppp/4q3/4p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 1 16', 'b3b8');
+  assert.equal(r.grade, 'brilliant'); console.log(r.text);
+});
+test('простое взятие висящей фигуры - не бриллиант', async () => {
+  const r = await judge('4k3/8/3n4/8/8/8/3Q4/4K3 w - - 0 1', 'd2d6');
+  assert.ok(['best', 'excellent'].includes(r.grade)); console.log(r.text);
+});
+test('вилка конём замечена', async () => {
+  const r = await judge('r3k3/8/8/3N4/8/8/8/4K3 w - - 0 1', 'd5c7');
+  assert.match(r.text, /сразу на короля e8 и ладью a8/); console.log(r.grade, r.text);
+});
+test('нотация по-русски', () => assert.equal(L.sanRu('Nbxd7+'), 'Кbxd7+'));
