@@ -3,7 +3,7 @@ import { Board } from './board.js';
 import { engine, analyseMany } from './engine.js';
 import { store, save } from './store.js';
 import { $, esc, actions } from './ui.js';
-import { GRADES, gradeMove, explainMove, gameAccuracy, winPct, epd, uciOf, sanRu, lineToSan } from './logic.js';
+import { GRADES, gradeMove, explainMove, gameAccuracy, winPct, epd, uciOf, sanRu, lineToSan, toChessCom } from './logic.js';
 import { chesscom, lichess } from './games.js';
 import { openingRu } from './openings.js';
 
@@ -85,7 +85,7 @@ function chooser(app, signal) {
       const opp = g.me === 'w' ? [g.black, g.br] : [g.white, g.wr];
       return `<li><button data-do="open" data-i="${i}">
         <b class="${res[0]}">${res[1]}</b>
-        <span>${esc(opp[0])}${opp[1] ? ` (${Number(opp[1])})` : ''}</span>
+        <span>${esc(opp[0])}${opp[1] ? ` (${store.site === 'lichess' ? `≈${toChessCom(Number(opp[1]))}` : Number(opp[1])})` : ''}</span>
         <span>${g.me === 'w' ? 'белыми' : 'чёрными'}, ${esc(SPEED[g.speed] || g.speed)}</span>
         <time>${new Date(g.date).toLocaleDateString('ru', { day: 'numeric', month: 'short' })}</time></button></li>`;
     }).join('');

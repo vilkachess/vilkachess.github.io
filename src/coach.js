@@ -163,6 +163,7 @@ async function play(app, outer, opts) {
   function finished() {
     if (!chess.isGameOver()) return false;
     over = true;
+    board.cancelPremoves();
     board.lock();
     const mate = chess.isCheckmate(), won = mate && chess.turn() !== me;
     const goalMet = won || (start.goal === 'draw' && !mate);
@@ -187,6 +188,7 @@ async function play(app, outer, opts) {
     board.show(chess, { last: m, animated: false });
     drawMoves();
     $('#hint').disabled = true;
+    if (!chess.isGameOver()) board.premove(me);
     const lines = await before;
     const after = chess.isGameOver() ? [] : await engine.analyse(chess.fen(), { depth: 16, movetime: 1200, signal });
     if (stale(t)) return;
@@ -206,6 +208,7 @@ async function play(app, outer, opts) {
   }
 
   async function reply(t, seen) {
+    board.premove(me);
     const uci = await botMove(chess.fen(), opts.level, signal);
     if (stale(t)) return;
     const m = playUci(chess, uci);
@@ -240,6 +243,7 @@ async function play(app, outer, opts) {
       const t = ++token;
       over = false;
       prevLoss = 0;
+      board.cancelPremoves();
       board.lock();
       do { chess.undo(); grades.delete(chess.history().length); } while (chess.turn() !== me && chess.history().length > base);
       board.show(chess, { last: last() });
@@ -248,7 +252,7 @@ async function play(app, outer, opts) {
       say('Ход возвращён', 'Попробуй найти что-то получше.');
       if (chess.turn() === me) myTurn(); else guard(reply(t));
     },
-    stop: () => { token++; over = true; board.lock(); say('Партия остановлена', 'Разбери её или начни новую.'); drawEnd(); },
+    stop: () => { token++; over = true; board.cancelPremoves(); board.lock(); say('Партия остановлена', 'Разбери её или начни новую.'); drawEnd(); },
     review: () => {
       chess.setHeader('White', me === 'w' ? 'Ты' : level.name);
       chess.setHeader('Black', me === 'b' ? 'Ты' : level.name);

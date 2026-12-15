@@ -173,3 +173,17 @@ legend { color: var(--muted); font-size: .875rem; padding: 0 0 6px; }
   .games button { grid-template-columns: 1fr auto; gap: 2px 12px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+/* Пометки игрока и премувы, цвета как на chess.com */
+.arrow-user .arrow-line { stroke-linecap: butt; opacity: .8; }
+.arrow-user.u-preview .arrow-line, .arrow-user.u-preview .arrow-head { opacity: .5; }
+.u-orange .arrow-head { fill: #ffaa00; } .u-orange .arrow-line { stroke: #ffaa00; }
+.u-green .arrow-head { fill: #9fcf3f; } .u-green .arrow-line { stroke: #9fcf3f; }
+.u-red .arrow-head { fill: #f84b3a; } .u-red .arrow-line { stroke: #f84b3a; }
+.u-blue .arrow-head { fill: #48c1f9; } .u-blue .arrow-line { stroke: #48c1f9; }
+.marker.mark-user { opacity: .8; }
+.marker.mark-user.u-orange, .marker.mark-user.u-red { fill: #eb6150; }
+.marker.mark-user.u-green { fill: #acce59; }
+.marker.mark-user.u-blue { fill: #52b0dc; }
+.marker.mark-pre { fill: #d64545; opacity: .55; }
+.stats dd small { font-size: .875rem; font-weight: 650; margin-left: 4px; }
+.stats dd small.up { color: #3d8b2f; } .stats dd small.down { color: #c2412f; }

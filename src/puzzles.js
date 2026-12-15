@@ -2,7 +2,7 @@ import { Chess } from 'chess.js';
 import { Board } from './board.js';
 import { store, save } from './store.js';
 import { $, esc, wait, actions } from './ui.js';
-import { playUci, uciOf, sanRu, lineToSan } from './logic.js';
+import { playUci, uciOf, sanRu, lineToSan, toChessCom } from './logic.js';
 
 export const THEMES = {
   mateIn1: 'Мат в 1 ход', mateIn2: 'Мат в 2 хода', mateIn3: 'Мат в 3 хода', mateIn4: 'Мат в 4 хода',
@@ -67,7 +67,7 @@ function pick(rating, theme) {
 export async function puzzles(app, signal, params) {
   let mode = params.get('mode') === 'mine' ? 'mine' : 'train';
   let theme = THEMES[params.get('theme')] ? params.get('theme') : '';
-  let puzzle, chess, step, failed, finished, hints, rush = null, turnToken = 0;
+  let puzzle, chess, step, failed, finished, hints, rush = null, turnToken = 0, delta = 0;
 
   app.innerHTML = `
     <div class="stage"><div id="board"></div></div>
@@ -97,7 +97,7 @@ export async function puzzles(app, signal, params) {
     const items = mode === 'rush'
       ? [['Решено', rush?.score ?? 0], ['Ошибки', `${rush?.errors ?? 0} из 3`], ['Время', clock(rush?.left ?? RUSH_SECONDS)], ['Рекорд', store.bestRush]]
       : mode === 'mine' ? [['Осталось', store.mistakes.length], ['Решено всего', store.solved]]
-      : [['Твой рейтинг', Math.round(store.rating)], ['Серия', store.streak], ['Решено', store.solved], ['В базе', pool.total.toLocaleString('ru')]];
+      : [['Твой рейтинг', `${toChessCom(store.rating)}${delta ? ` <small class="${delta > 0 ? 'up' : 'down'}">${delta > 0 ? '+' : '−'}${Math.abs(delta)}</small>` : ''}`], ['Серия', store.streak], ['Решено', store.solved], ['В базе', pool.total.toLocaleString('ru')]];
     $('#stats').innerHTML = items.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   }
   const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -193,7 +193,7 @@ export async function puzzles(app, signal, params) {
     else if (mode === 'mine') { store.mistakes.push(store.mistakes.shift()); save(); }
     const tags = puzzle.themes.filter(t => THEMES[t]).map(t => THEMES[t]).join(', ');
     say(failed ? 'Решено, но не с первого раза' : hints ? 'Решено с подсказкой' : 'Решено',
-      mode === 'mine' ? (failed ? 'Вернём эту позицию в конец очереди.' : 'Эта ошибка исправлена.') : `Сложность ${puzzle.rating}. ${tags ? `Темы: ${tags}.` : ''}`, failed ? '' : 'good');
+      mode === 'mine' ? (failed ? 'Вернём эту позицию в конец очереди.' : 'Эта ошибка исправлена.') : `Сложность ${toChessCom(puzzle.rating)}. ${tags ? `Темы: ${tags}.` : ''}`, failed ? '' : 'good');
     buttons('<button class="main" data-do="next">Следующий</button>'); stats();
   }
 
@@ -206,8 +206,9 @@ export async function puzzles(app, signal, params) {
     if (win) store.solved++;
     if (!rush) {
       const expected = 1 / (1 + 10 ** ((puzzle.rating - store.rating) / 400));
-      const k = store.seen.length < 20 ? 60 : 24;
+      const k = store.seen.length < 20 ? 60 : 24, was = toChessCom(store.rating);
       store.rating = Math.max(300, store.rating + k * (win - expected));
+      delta = toChessCom(store.rating) - was;
       store.streak = win ? store.streak + 1 : 0;
       store.bestStreak = Math.max(store.bestStreak, store.streak);
     }

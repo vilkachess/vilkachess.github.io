@@ -257,3 +257,32 @@ export function hintText(fen, line) {
     : 'Тактики нет, улучшай позицию.';
   return `${lead} Посмотри на ${ACC[piece.type]} ${line.pv[0].slice(0, 2)}.`;
 }
+
+// Рейтинги Lichess заметно выше, чем на chess.com: внизу шкалы разница около 400, вверху около 150.
+// Точки примерно по сводке ChessGoals (опрос игроков, у которых есть рейтинг на обоих сайтах).
+const SCALE = [[400, 100], [1000, 600], [1500, 1180], [2000, 1760], [2500, 2340], [3200, 3100]];
+/** Перевод рейтинга Lichess в шкалу chess.com (примерно). */
+export function toChessCom(r) {
+  const k = SCALE.findIndex(([x]) => x > r), i = k < 0 ? SCALE.length - 2 : Math.max(0, k - 1);
+  const [[x1, y1], [x2, y2]] = [SCALE[i], SCALE[i + 1]];
+  return Math.max(100, Math.round(y1 + (r - x1) * (y2 - y1) / (x2 - x1)));
+}
+
+/** Может ли фигура (например 'wn') в принципе пойти с from на to: для премувов, когда позиция ещё изменится. */
+export function canReach(piece, from, to) {
+  const dx = to.charCodeAt(0) - from.charCodeAt(0), dy = to[1] - from[1];
+  const ax = Math.abs(dx), ay = Math.abs(dy), white = piece[0] === 'w';
+  if (!ax && !ay) return false;
+  switch (piece[1]) {
+    case 'n': return ax * ay === 2;
+    case 'b': return ax === ay;
+    case 'r': return !ax || !ay;
+    case 'q': return ax === ay || !ax || !ay;
+    case 'k': return Math.max(ax, ay) === 1 || (ax === 2 && !dy && from === (white ? 'e1' : 'e8'));
+    case 'p': {
+      const fwd = white ? dy : -dy, home = from[1] === (white ? '2' : '7');
+      return (!ax && (fwd === 1 || (fwd === 2 && home))) || (ax === 1 && fwd === 1);
+    }
+  }
+  return false;
+}

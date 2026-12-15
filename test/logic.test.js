@@ -61,3 +61,19 @@ test('вилка конём замечена', async () => {
   assert.match(r.text, /сразу на короля e8 и ладью a8/); console.log(r.grade, r.text);
 });
 test('нотация по-русски', () => assert.equal(L.sanRu('Nbxd7+'), 'Кbxd7+'));
+
+test('рейтинг Lichess в шкале chess.com', () => {
+  assert.equal(L.toChessCom(1500), 1180);
+  assert.ok(L.toChessCom(1850) > 1550 && L.toChessCom(1850) < 1650);
+  assert.equal(L.toChessCom(200), 100);
+  assert.ok(L.toChessCom(3300) > 3100);
+  for (let r = 300; r < 3300; r += 50) assert.ok(L.toChessCom(r + 50) >= L.toChessCom(r));
+});
+
+test('премувы: куда фигура может пойти', () => {
+  assert.ok(L.canReach('wn', 'g1', 'f3') && !L.canReach('wn', 'g1', 'g3'));
+  assert.ok(L.canReach('wp', 'e2', 'e4') && L.canReach('wp', 'e2', 'd3') && !L.canReach('wp', 'e3', 'e5'));
+  assert.ok(L.canReach('bp', 'e7', 'e5') && !L.canReach('bp', 'e7', 'e8'));
+  assert.ok(L.canReach('wk', 'e1', 'g1') && !L.canReach('wk', 'e2', 'g2'));
+  assert.ok(L.canReach('bq', 'd8', 'h4') && !L.canReach('bq', 'd8', 'e6'));
+});
