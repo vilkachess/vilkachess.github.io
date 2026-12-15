@@ -98,7 +98,7 @@ textarea { resize: vertical; }
 .seg button { border: 0; background: none; padding: 7px 8px; font-size: .9375rem; white-space: nowrap; }
 .seg button[aria-pressed=true] { background: var(--panel); font-weight: 600; }
 .nav button { min-width: 42px; }
-.nav button:last-child { margin-left: auto; }
+.nav button[data-do=best] { margin-left: auto; }
 progress { width: 100%; accent-color: var(--accent); }
 
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; border-top: 1px solid var(--line); padding-top: 16px; }

@@ -111,6 +111,14 @@ export async function puzzles(app, signal, params) {
   let mode = params.get('mode') === 'mine' ? 'mine' : 'train';
   let theme = THEMES[params.get('theme')] ? params.get('theme') : '';
   let puzzle, chess, step, failed, finished, hints, rush = null, turnToken = 0, delta = 0;
+  // Нерешённый пазл сохраняется и после перезагрузки страницы открывается с того же хода
+  const saved = store.puzzle;
+  let resume = saved?.puzzle && (!params.get('mode') || params.get('mode') === saved.mode) && (!params.get('theme') || params.get('theme') === saved.theme) ? saved : null;
+  if (resume) { mode = resume.mode; theme = THEMES[resume.theme] ? resume.theme : ''; }
+  const keep = () => {
+    store.puzzle = rush || finished || !puzzle ? null : { mode, theme, puzzle, step, failed, hints };
+    save();
+  };
 
   app.innerHTML = `
     <div class="stage"><div id="board"></div></div>
@@ -147,6 +155,7 @@ export async function puzzles(app, signal, params) {
 
   function setMode(next) {
     mode = next; rush = null; clearInterval(timer); turnToken++;
+    if (!resume) { puzzle = null; keep(); }
     app.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === mode));
     $('#themeField').hidden = mode !== 'train';
     if (mode === 'rush') {
@@ -160,7 +169,9 @@ export async function puzzles(app, signal, params) {
   async function next_() {
     const token = ++turnToken;
     board.lock();
-    if (mode === 'mine') {
+    const r = resume; resume = null;
+    if (r) puzzle = r.puzzle;
+    else if (mode === 'mine') {
       const m = store.mistakes[0];
       if (!m) {
         board.show(new Chess(), { animated: false }); stats(); buttons(`<a class="button main" href="#review">${T('Разобрать партию', 'Review a game')}</a>`);
@@ -194,13 +205,19 @@ export async function puzzles(app, signal, params) {
       await board.show(chess, { last: m });
       if (signal.aborted || token !== turnToken) return;
     }
+    if (r) {
+      let m;
+      try { for (; step < r.step; step++) m = playUci(chess, puzzle.line[step]); } catch { return next_(); }
+      failed = r.failed; hints = r.hints;
+      if (m) board.show(chess, { last: m, animated: false });
+    }
     const where = esc(puzzle.from) + (puzzle.no ? `, ${T('ход', 'move')} ${puzzle.no}` : '');
     say(toMove(), mode === 'mine' ? T(`Твоя ошибка: ${where}. Найди ход сильнее, чем ${esc(sanRu(puzzle.played))}.`, `Your mistake: ${where}. Find a stronger move than ${esc(sanRu(puzzle.played))}.`) : T('Найди лучший ход.', 'Find the best move.'));
     buttons(rush ? '' : `<button data-do="hint">${T('Подсказка', 'Hint')}</button><button data-do="solve">${T('Показать решение', 'Show solution')}</button>`);
     stats(); ask();
   }
 
-  function ask() { board.input(chess, chess.turn(), onMove); }
+  function ask() { keep(); board.input(chess, chess.turn(), onMove); }
 
   async function onMove(mv) {
     const token = turnToken;
@@ -231,6 +248,7 @@ export async function puzzles(app, signal, params) {
 
   function done() {
     finished = true;
+    keep();
     if (!failed && !hints) result(true);
     if (rush) return rushAnswer(true);
     if (mode === 'mine' && !failed && !hints) { store.mistakes.shift(); store.solved++; save(); }
@@ -290,6 +308,7 @@ export async function puzzles(app, signal, params) {
       if (finished || !board.cb.isMoveInputEnabled()) return;
       if (!failed && !hints) result(false);
       hints++;
+      keep();
       const u = puzzle.line[step];
       if (hints === 1) { board.hint(u.slice(0, 2)); say(toMove(), T(`Ходи фигурой с ${u.slice(0, 2)}. Ещё одна подсказка покажет весь ход.`, `Move the piece on ${u.slice(0, 2)}. Another hint shows the whole move.`)); }
       else board.arrow(u);
@@ -297,7 +316,7 @@ export async function puzzles(app, signal, params) {
     solve: async () => {
       if (finished) return;
       if (!failed) result(false);
-      failed = finished = true; board.lock();
+      failed = finished = true; board.lock(); keep();
       const token = ++turnToken;
       const fen = chess.fen();
       say(T('Решение', 'Solution'), esc(lineToSan(fen, puzzle.line.slice(step), 12)));

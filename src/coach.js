@@ -70,6 +70,7 @@ function weakSpots() {
 }
 
 export function coach(app, signal) {
+  if (store.game) return play(app, signal, store.game.opts, store.game);
   const opts = store.coach, weak = weakSpots();
   app.innerHTML = `
     <section class="choose">
@@ -111,17 +112,28 @@ export function coach(app, signal) {
   });
 }
 
-async function play(app, outer, opts) {
+/** Партия с тренером. saved - сохранённая незаконченная партия, она продолжается с того же места. */
+async function play(app, outer, opts, saved = null) {
   const run = new AbortController(), signal = run.signal;
   outer.addEventListener('abort', () => run.abort(), { once: true });
   const start = STARTS[opts.start], level = LEVELS[opts.level];
-  const me = start.color || (opts.color === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : opts.color);
+  const me = saved?.me || start.color || (opts.color === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : opts.color);
   const chess = new Chess(start.fen);
   start.moves?.forEach(m => chess.move(m));
   const base = chess.history().length;
   const grades = new Map();
+  if (saved) {
+    try { saved.moves.forEach(u => playUci(chess, u)); saved.grades.forEach(([i, g]) => grades.set(i, g)); }
+    catch { store.game = null; save(); return coach(app, outer); }
+  }
   // token меняется при каждом ходе, возврате и остановке: ответы движка для старой позиции отбрасываются
-  let before = null, hints = 0, over = false, token = 0, prevLoss = 0;
+  // view - номер просматриваемого полухода, null - текущая позиция; waiting - ждём хода игрока
+  let before = null, hints = 0, over = false, token = 0, prevLoss = 0, view = null, waiting = false;
+  /** Незаконченная партия сохраняется после каждого хода и переживает перезагрузку страницы. */
+  const persist = () => {
+    store.game = over ? null : { opts, me, moves: chess.history({ verbose: true }).slice(base).map(uciOf), grades: [...grades] };
+    save();
+  };
 
   app.innerHTML = `
     <div class="stage"><div id="board"></div></div>
@@ -129,6 +141,13 @@ async function play(app, outer, opts) {
       <p class="vs">${level.name}, ${level.about}. ${start.name}.</p>
       <div id="status" class="status" aria-live="polite"></div>
       <div class="row"><button data-do="hint" id="hint">${T('Подсказка', 'Hint')}</button><button data-do="undo" id="undo">${T('Вернуть ход', 'Take back')}</button><button data-do="flip">${T('Перевернуть', 'Flip')}</button></div>
+      <div class="row nav">
+        <button data-do="first" aria-label="${T('В начало', 'To start')}">«</button>
+        <button data-do="prev" aria-label="${T('Предыдущий ход', 'Previous move')}">‹</button>
+        <button data-do="next" aria-label="${T('Следующий ход', 'Next move')}">›</button>
+        <button data-do="live" aria-label="${T('К текущей позиции', 'To current position')}">»</button>
+      </div>
+      <p id="viewing" class="note" hidden></p>
       <ol id="moves" class="moves"></ol>
       <div class="row" id="end"></div>
     </section>`;
@@ -152,11 +171,42 @@ async function play(app, outer, opts) {
     all.forEach((m, i) => {
       if (m.color === 'w' || !rows.length) rows.push({ no: new Chess(m.before).moveNumber(), cells: m.color === 'b' ? ['<span>…</span>'] : [] });
       const g = grades.get(i);
-      rows.at(-1).cells.push(`<span>${esc(sanRu(m.san))}${g ? `<span class="chip g-${g}" title="${GRADES[g].name}">${GRADES[g].sign}</span>` : ''}</span>`);
+      rows.at(-1).cells.push(`<button data-do="ply" data-i="${i + 1}"${(view ?? all.length) === i + 1 ? ' aria-current="true"' : ''}>${esc(sanRu(m.san))}${g ? `<span class="chip g-${g}" title="${GRADES[g].name}">${GRADES[g].sign}</span>` : ''}</button>`);
     });
     $('#moves').innerHTML = rows.map(r => `<li><span class="no">${r.no}.</span>${r.cells.join('')}</li>`).join('');
-    $('#moves').scrollTop = 1e6;
+    const cur = $('#moves [aria-current]'), box = $('#moves');
+    box.scrollTop = view == null || !cur ? 1e6 : cur.offsetTop - box.clientHeight / 2;
     $('#undo').disabled = !all.slice(base).some(m => m.color === me);
+    const n = all.length, at = view ?? n;
+    app.querySelector('[data-do=first]').disabled = app.querySelector('[data-do=prev]').disabled = at === 0;
+    app.querySelector('[data-do=next]').disabled = app.querySelector('[data-do=live]').disabled = view == null;
+    $('#viewing').hidden = view == null;
+    $('#viewing').innerHTML = view == null ? '' : T('Ты смотришь прошлый ход. Нажми », чтобы вернуться к игре.', 'You are looking at an earlier move. Press » to return to the game.');
+    persist();
+  }
+
+  /** Показать позицию после k полуходов. Пока смотришь прошлое, ходить нельзя. */
+  function look(k) {
+    const all = chess.history({ verbose: true });
+    k = Math.max(0, Math.min(all.length, k));
+    if (k === all.length) return live();
+    view = k;
+    board.cancelPremoves();
+    board.lock();
+    const pos = new Chess(k ? all[k - 1].after : all[0]?.before ?? chess.fen());
+    board.show(pos, { last: all[k - 1], grade: grades.get(k - 1), animated: false });
+    drawMoves();
+  }
+  /** Вернуться к текущей позиции партии. */
+  function live() {
+    if (view == null) return;
+    view = null;
+    const m = last();
+    board.show(chess, { last: m, grade: m && grades.get(chess.history().length - 1), animated: false });
+    drawMoves();
+    if (over) return;
+    if (waiting) board.input(chess, me, mv => guard(onMove(mv)));
+    else if (chess.turn() !== me) board.premove(me);
   }
   function drawEnd() {
     $('#hint').disabled = over;
@@ -168,6 +218,7 @@ async function play(app, outer, opts) {
   function finished() {
     if (!chess.isGameOver()) return false;
     over = true;
+    persist();
     board.cancelPremoves();
     board.lock();
     const mate = chess.isCheckmate(), won = mate && chess.turn() !== me;
@@ -181,14 +232,16 @@ async function play(app, outer, opts) {
   /** Ход игрока: движок заранее считает лучшие ходы для подсказок и оценки. */
   function myTurn() {
     hints = 0;
+    waiting = true;
     before = engine.analyse(chess.fen(), { depth: 16, movetime: 1200, lines: 2, signal });
     before.catch(() => {});
     $('#hint').disabled = false;
-    board.input(chess, me, mv => guard(onMove(mv)));
+    if (view == null) board.input(chess, me, mv => guard(onMove(mv)));
   }
 
   async function onMove(mv) {
     const t = ++token, fen = chess.fen(), prevTo = last()?.to;
+    waiting = false;
     const m = chess.move(mv);
     board.show(chess, { last: m, animated: false });
     drawMoves();
@@ -203,7 +256,7 @@ async function play(app, outer, opts) {
     const g = gradeMove(ctx);
     grades.set(chess.history().length - 1, g.grade);
     drawMoves();
-    board.setBadge(m.to, g.grade);
+    if (view == null) board.setBadge(m.to, g.grade);
     if (finished()) return;
     const bad = BAD.has(g.grade);
     if (opts.talk === 'all' || bad) say(`${sanRu(m.san)}: ${GRADES[g.grade].name.toLowerCase()}`, explainMove(ctx, g) + (g.loss >= 10 ? T(' Можешь вернуть ход и попробовать иначе.', ' You can take it back and try something else.') : ''), g.grade);
@@ -213,10 +266,11 @@ async function play(app, outer, opts) {
   }
 
   async function reply(t, seen) {
-    board.premove(me);
+    if (view == null) board.premove(me);
     const uci = await botMove(chess.fen(), opts.level, signal);
     if (stale(t)) return;
     const m = playUci(chess, uci);
+    view = null; // ход соперника возвращает к текущей позиции
     board.show(chess, { last: m });
     drawMoves();
     if (finished()) return;
@@ -231,8 +285,12 @@ async function play(app, outer, opts) {
   const restart = fn => { run.abort(); app.innerHTML = ''; fn(); };
   actions(app, {
     flip: () => board.flip(),
+    first: () => look(0), prev: () => look((view ?? chess.history().length) - 1),
+    next: () => look((view ?? chess.history().length) + 1), live: () => live(),
+    ply: b => look(Number(b.dataset.i)),
     hint: () => guard((async () => {
       if (over || chess.turn() !== me) return;
+      live();
       const t = token, lines = await before;
       if (stale(t) || !lines[0]) return;
       hints++;
@@ -248,6 +306,7 @@ async function play(app, outer, opts) {
       const t = ++token;
       over = false;
       prevLoss = 0;
+      view = null; waiting = false;
       board.cancelPremoves();
       board.lock();
       do { chess.undo(); grades.delete(chess.history().length); } while (chess.turn() !== me && chess.history().length > base);
@@ -257,19 +316,30 @@ async function play(app, outer, opts) {
       say(T('Ход возвращён', 'Move taken back'), T('Попробуй найти что-то получше.', 'Try to find something better.'));
       if (chess.turn() === me) myTurn(); else guard(reply(t));
     },
-    stop: () => { token++; over = true; board.cancelPremoves(); board.lock(); say(T('Партия остановлена', 'Game stopped'), T('Разбери её или начни новую.', 'Review it or start a new one.')); drawEnd(); },
+    stop: () => { token++; over = true; persist(); board.cancelPremoves(); board.lock(); say(T('Партия остановлена', 'Game stopped'), T('Разбери её или начни новую.', 'Review it or start a new one.')); drawEnd(); },
     review: () => {
       chess.setHeader('White', me === 'w' ? T('Ты', 'You') : level.name);
       chess.setHeader('Black', me === 'b' ? T('Ты', 'You') : level.name);
       reviewGame({ pgn: chess.pgn(), me });
     },
     again: () => restart(() => play(app, outer, opts)),
-    menu: () => restart(() => coach(app, outer)),
+    menu: () => { store.game = null; save(); restart(() => coach(app, outer)); },
   }, signal);
+  document.addEventListener('keydown', e => {
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    const n = chess.history().length, at = view ?? n;
+    const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: n }[e.key];
+    if (to != null) { e.preventDefault(); look(to); }
+  }, { signal });
 
   drawMoves();
   drawEnd();
-  if (chess.turn() === me) {
+  if (saved) board.show(chess, { last: last(), grade: grades.get(chess.history().length - 1), animated: false });
+  if (finished()) return;
+  if (saved && chess.history().length > base) {
+    say(T('Партия продолжается', 'Game resumed'), chess.turn() === me ? T('Твой ход.', 'Your move.') : T('Соперник думает.', 'Opponent is thinking.'));
+    if (chess.turn() === me) myTurn(); else guard(reply(token));
+  } else if (chess.turn() === me) {
     say(T('Твой ход', 'Your move'), start.tip || (start.moves ? T(`${start.name}: продолжай развивать фигуры.`, `${start.name}: keep developing your pieces.`) : T('Займи центр и выводи фигуры.', 'Take the centre and develop your pieces.')));
     myTurn();
   } else {
