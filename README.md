@@ -10,7 +10,7 @@
     npm test           # проверка оценки ходов на настоящем Stockfish
     npm run data       # заново собрать базу пазлов и дебютов
 
-Сайт: https://vilkachess.github.io/
+Сайт: https://vilka.wasmer.app (копия: https://vilkachess.github.io/)
 
 Каждый push в ветку `main` сам проверяет, собирает и публикует сайт (`.github/workflows/deploy.yml`).
 
