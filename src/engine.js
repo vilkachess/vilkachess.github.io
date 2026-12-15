@@ -1,3 +1,4 @@
+import { T } from './i18n.js';
 // Обёртка над Stockfish в Web Worker. Задания выполняются по очереди.
 export function parseInfo(line) {
   if (!line.startsWith('info ') || !line.includes(' pv ') || / (lower|upper)bound /.test(line)) return null;
@@ -17,7 +18,7 @@ class Engine {
   #start() {
     return this.#ready ??= new Promise((resolve, reject) => {
       this.#worker = new Worker(`${import.meta.env.BASE_URL}engine/stockfish-19-lite-single.js`);
-      this.#worker.onerror = e => reject(new Error('Движок не загрузился: ' + (e.message || 'неизвестная ошибка')));
+      this.#worker.onerror = e => reject(new Error(T('Движок не загрузился: ', 'The engine failed to load: ') + (e.message || T('неизвестная ошибка', 'unknown error'))));
       this.#worker.onmessage = ({ data }) => {
         const line = String(data);
         if (line === 'uciok') { this.#send('setoption name Hash value 32'); this.#send('isready'); }

@@ -13,16 +13,17 @@
 <header class="top">
   <a class="logo" href="#puzzles" aria-label="Вилка, на главную">
     <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 29V17M16 17 7 10M16 17l9-7" fill="none" stroke="currentColor" stroke-width="3"/><rect x="2" y="2" width="9" height="9" fill="currentColor"/><rect x="21" y="2" width="9" height="9" fill="currentColor"/></svg>
-    Вилка
+    <span id="brand">Вилка</span>
   </a>
   <nav id="nav">
     <a href="#puzzles">Пазлы</a>
     <a href="#review">Разбор партий</a>
     <a href="#coach">Тренер</a>
   </nav>
+  <button id="lang" class="lang" type="button" lang="en">English</button>
 </header>
 <main id="app"></main>
-<footer>
+<footer id="footer">
   Движок <a href="https://github.com/nmrugg/stockfish.js">Stockfish</a> (GPL-3.0), пазлы и дебюты из <a href="https://database.lichess.org/">открытой базы Lichess</a> (CC0), доска <a href="https://github.com/shaack/cm-chessboard">cm-chessboard</a>, фигуры <a href="https://commons.wikimedia.org/wiki/Category:SVG_chess_pieces/Standard">Cburnett</a> (CC BY-SA 3.0). <a href="https://github.com/vilkachess/vilkachess.github.io">Исходный код</a> (GPL-3.0). Прогресс хранится только в этом браузере.
 </footer>
 <script type="module" src="/src/main.js"></script>

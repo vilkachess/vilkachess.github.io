@@ -3,14 +3,16 @@ import { Board } from './board.js';
 import { engine, analyseMany } from './engine.js';
 import { store, save } from './store.js';
 import { $, esc, actions } from './ui.js';
+import { T } from './i18n.js';
 import { GRADES, gradeMove, explainMove, gameAccuracy, winPct, epd, uciOf, sanRu, lineToSan, toChessCom } from './logic.js';
 import { chesscom, lichess } from './games.js';
 import { openingRu } from './openings.js';
 
-const SPEED = { bullet: 'пуля', ultraBullet: 'ультрапуля', blitz: 'блиц', rapid: 'рапид', daily: 'по переписке', correspondence: 'по переписке', classical: 'классика' };
+const SPEED_RU = { bullet: 'пуля', ultraBullet: 'ультрапуля', blitz: 'блиц', rapid: 'рапид', daily: 'по переписке', correspondence: 'по переписке', classical: 'классика' };
+const SPEED_EN = { bullet: 'bullet', ultraBullet: 'ultrabullet', blitz: 'blitz', rapid: 'rapid', daily: 'daily', correspondence: 'correspondence', classical: 'classical' };
 // «Опера-партия», Париж, 1858
-const SAMPLE = `[White "Морфи"]
-[Black "Герцог Брауншвейгский и граф Изуар"]
+const sample = () => `[White "${T('Морфи', 'Morphy')}"]
+[Black "${T('Герцог Брауншвейгский и граф Изуар', 'Duke of Brunswick and Count Isouard')}"]
 [Result "1-0"]
 
 1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0`;
@@ -18,7 +20,7 @@ const SAMPLE = `[White "Морфи"]
 let openings;
 export const loadOpenings = async () =>
   openings ??= await fetch(`${import.meta.env.BASE_URL}data/openings.json`).then(r => r.json())
-    .then(d => { for (const v of Object.values(d)) v[1] = openingRu(v[1]); return d; }).catch(() => ({}));
+    .catch(() => ({}));
 
 let handoff = null;
 /** Передать партию из раздела тренера в разбор. */
@@ -33,17 +35,17 @@ export function review(app, signal) {
 function chooser(app, signal) {
   app.innerHTML = `
     <section class="choose">
-      <h1>Какую партию разберём?</h1>
+      <h1>${T('Какую партию разберём?', 'Which game shall we review?')}</h1>
       <form id="nickForm" class="row">
-        <label class="field">Сайт<select id="site"><option value="chesscom">chess.com</option><option value="lichess">Lichess</option></select></label>
-        <label class="field grow">Ник<input id="nick" autocomplete="off" spellcheck="false" required></label>
-        <button class="main">Показать партии</button>
+        <label class="field">${T('Сайт', 'Site')}<select id="site"><option value="chesscom">chess.com</option><option value="lichess">Lichess</option></select></label>
+        <label class="field grow">${T('Ник', 'Username')}<input id="nick" autocomplete="off" spellcheck="false" required></label>
+        <button class="main">${T('Показать партии', 'Show games')}</button>
       </form>
       <p id="note" class="note" aria-live="polite"></p>
       <ul id="games" class="games"></ul>
       <form id="pgnForm">
-        <label class="field">Или вставь партию в формате PGN<textarea id="pgn" rows="6" spellcheck="false" placeholder="1. e4 e5 2. Nf3 ..."></textarea></label>
-        <div class="row"><button>Разобрать PGN</button><button type="button" data-do="sample">Показать на примере партии Морфи</button></div>
+        <label class="field">${T('Или вставь партию в формате PGN', 'Or paste a game in PGN format')}<textarea id="pgn" rows="6" spellcheck="false" placeholder="1. e4 e5 2. Nf3 ..."></textarea></label>
+        <div class="row"><button>${T('Разобрать PGN', 'Review PGN')}</button><button type="button" data-do="sample">${T('Показать на примере партии Морфи', 'Try it on a Morphy game')}</button></div>
       </form>
     </section>`;
   const note = (t, bad) => { $('#note').textContent = t; $('#note').classList.toggle('bad', !!bad); };
@@ -53,8 +55,8 @@ function chooser(app, signal) {
 
   const start = g => {
     const c = new Chess();
-    try { c.loadPgn(g.pgn); } catch { return note('Не получилось прочитать партию. Проверь, что текст скопирован целиком.', true); }
-    if (!c.history().length) return note('В этой партии нет ходов.', true);
+    try { c.loadPgn(g.pgn); } catch { return note(T('Не получилось прочитать партию. Проверь, что текст скопирован целиком.', 'Could not read the game. Make sure you copied all of it.'), true); }
+    if (!c.history().length) return note(T('В этой партии нет ходов.', 'This game has no moves.'), true);
     if (!g.me && store.nick) {
       const h = c.getHeaders(), nick = store.nick.toLowerCase();
       if (h.White?.toLowerCase() === nick) g.me = 'w';
@@ -70,7 +72,7 @@ function chooser(app, signal) {
     store.site = $('#site').value;
     save();
     if (!store.nick) return;
-    note('Загружаю партии…');
+    note(T('Загружаю партии…', 'Loading games…'));
     $('#games').innerHTML = '';
     try {
       games = await (store.site === 'lichess' ? lichess : chesscom)(store.nick);
@@ -79,23 +81,23 @@ function chooser(app, signal) {
       return;
     }
     if (signal.aborted || !$('#games')) return;
-    note(games.length ? '' : 'За последнее время партий нет.');
+    note(games.length ? '' : T('За последнее время партий нет.', 'No recent games.'));
     $('#games').innerHTML = games.map((g, i) => {
-      const res = !g.winner ? ['draw', 'Ничья'] : g.winner === g.me ? ['win', 'Победа'] : ['loss', 'Поражение'];
+      const res = !g.winner ? ['draw', T('Ничья', 'Draw')] : g.winner === g.me ? ['win', T('Победа', 'Win')] : ['loss', T('Поражение', 'Loss')];
       const opp = g.me === 'w' ? [g.black, g.br] : [g.white, g.wr];
       return `<li><button data-do="open" data-i="${i}">
         <b class="${res[0]}">${res[1]}</b>
         <span>${esc(opp[0])}${opp[1] ? ` (${store.site === 'lichess' ? `≈${toChessCom(Number(opp[1]))}` : Number(opp[1])})` : ''}</span>
-        <span>${g.me === 'w' ? 'белыми' : 'чёрными'}, ${esc(SPEED[g.speed] || g.speed)}</span>
-        <time>${new Date(g.date).toLocaleDateString('ru', { day: 'numeric', month: 'short' })}</time></button></li>`;
+        <span>${g.me === 'w' ? T('белыми', 'as White') : T('чёрными', 'as Black')}, ${esc(T(SPEED_RU, SPEED_EN)[g.speed] || g.speed)}</span>
+        <time>${new Date(g.date).toLocaleDateString(T('ru', 'en'), { day: 'numeric', month: 'short' })}</time></button></li>`;
     }).join('');
   }, { signal });
   $('#pgnForm').addEventListener('submit', e => {
     e.preventDefault();
     const pgn = $('#pgn').value;
-    if (pgn.trim()) start({ pgn }); else note('Сначала вставь текст партии.', true);
+    if (pgn.trim()) start({ pgn }); else note(T('Сначала вставь текст партии.', 'Paste the game text first.'), true);
   }, { signal });
-  actions($('.choose'), { open: b => start(games[b.dataset.i]), sample: () => start({ pgn: SAMPLE, me: 'w', sample: true }) }, signal);
+  actions($('.choose'), { open: b => start(games[b.dataset.i]), sample: () => start({ pgn: sample(), me: 'w', sample: true }) }, signal);
 }
 
 /** Разбирает все ходы партии движком. */
@@ -117,9 +119,9 @@ async function analyseGame(moves, { depth, signal, onProgress }) {
   let inBook = true, prevLoss = 0, opening = null;
   const out = moves.map((m, i) => {
     const named = book[epd(m.after)];
-    if (named) opening = named[1];
+    if (named) opening = openingRu(named[1]);
     inBook &&= !!named;
-    const ctx = { fen: m.before, uci: uciOf(m), before: evals[i], after: evals[i + 1], book: inBook, opening: named?.[1], prevLoss, prevTo: moves[i - 1]?.to };
+    const ctx = { fen: m.before, uci: uciOf(m), before: evals[i], after: evals[i + 1], book: inBook, opening: openingRu(named?.[1]), prevLoss, prevTo: moves[i - 1]?.to };
     const g = gradeMove(ctx);
     prevLoss = g.loss;
     return {
@@ -138,8 +140,8 @@ async function analyse(app, signal, game) {
   chess.loadPgn(game.pgn);
   const h = chess.getHeaders(), moves = chess.history({ verbose: true });
   const name = {
-    w: game.white || (h.White !== '?' && h.White) || 'Белые',
-    b: game.black || (h.Black !== '?' && h.Black) || 'Чёрные',
+    w: game.white || (h.White !== '?' && h.White) || T('Белые', 'White'),
+    b: game.black || (h.Black !== '?' && h.Black) || T('Чёрные', 'Black'),
   };
   const acc = { w: null, b: null };
   let at = 0, data = null, showBest = false;
@@ -147,33 +149,33 @@ async function analyse(app, signal, game) {
   app.innerHTML = `
     <div class="stage">
       <div class="player" id="pTop"></div>
-      <div class="withbar"><div class="bar" id="bar" role="img" aria-label="Оценка"><i></i><b></b></div><div id="board"></div></div>
+      <div class="withbar"><div class="bar" id="bar" role="img" aria-label="${T('Оценка', 'Evaluation')}"><i></i><b></b></div><div id="board"></div></div>
       <div class="player" id="pBottom"></div>
     </div>
     <section class="panel">
-      <div id="progress" class="status"><h1>Разбираю партию</h1><p id="progressText">Запускаю движок</p><progress id="prog" max="${moves.length + 1}" value="0"></progress></div>
+      <div id="progress" class="status"><h1>${T('Разбираю партию', 'Reviewing the game')}</h1><p id="progressText">${T('Запускаю движок', 'Starting the engine')}</p><progress id="prog" max="${moves.length + 1}" value="0"></progress></div>
       <div id="report" hidden>
         <div id="comment" class="status" aria-live="polite"></div>
-        <svg id="graph" viewBox="0 0 400 80" preserveAspectRatio="none" role="img" aria-label="График оценки партии"></svg>
+        <svg id="graph" viewBox="0 0 400 80" preserveAspectRatio="none" role="img" aria-label="${T('График оценки партии', 'Evaluation graph')}"></svg>
         <div class="row nav">
-          <button data-do="first" aria-label="В начало">«</button>
-          <button data-do="prev" aria-label="Предыдущий ход">‹</button>
-          <button data-do="next" aria-label="Следующий ход">›</button>
-          <button data-do="last" aria-label="В конец">»</button>
-          <button data-do="best">Как лучше</button>
+          <button data-do="first" aria-label="${T('В начало', 'To start')}">«</button>
+          <button data-do="prev" aria-label="${T('Предыдущий ход', 'Previous move')}">‹</button>
+          <button data-do="next" aria-label="${T('Следующий ход', 'Next move')}">›</button>
+          <button data-do="last" aria-label="${T('В конец', 'To end')}">»</button>
+          <button data-do="best">${T('Как лучше', 'Best line')}</button>
         </div>
         <ol id="moves" class="moves"></ol>
         <div class="row" id="after"></div>
         <table id="summary" class="summary"></table>
       </div>
-      <div class="row"><button data-do="flip">Перевернуть доску</button><button data-do="other">Другая партия</button></div>
+      <div class="row"><button data-do="flip">${T('Перевернуть доску', 'Flip board')}</button><button data-do="other">${T('Другая партия', 'Another game')}</button></div>
     </section>`;
   const board = new Board($('#board'), { fen: moves[0].before, orientation: game.me || 'w' });
   signal.addEventListener('abort', () => board.destroy());
 
   const players = () => {
     const o = board.orientation;
-    const line = c => `<i class="pc ${c}"></i>${esc(name[c])}${acc[c] == null ? '' : `<span>точность ${acc[c].toFixed(1).replace('.', ',')}%</span>`}`;
+    const line = c => `<i class="pc ${c}"></i>${esc(name[c])}${acc[c] == null ? '' : `<span>${T('точность', 'accuracy')} ${T(acc[c].toFixed(1).replace('.', ','), acc[c].toFixed(1))}%</span>`}`;
     $('#pTop').innerHTML = line(o === 'w' ? 'b' : 'w');
     $('#pBottom').innerHTML = line(o);
     $('#bar').classList.toggle('flipped', o === 'b');
@@ -190,15 +192,15 @@ async function analyse(app, signal, game) {
     const score = cur ? cur.next : data[0].best;
     const sign = cur ? (cur.color === 'w' ? -1 : 1) : (moves[0].color === 'w' ? 1 : -1);
     const white = cur ? cur.white : sign > 0 ? winPct(score) : 100 - winPct(score);
-    const label = !score ? (cur.mated ? 'мат' : '½')
-      : score.mate != null ? `М${Math.abs(score.mate)}`
-      : ((Math.round(score.cp * sign / 10) || 0) / 10).toFixed(1).replace('-', '−').replace('.', ',');
+    const label = !score ? (cur.mated ? T('мат', 'mate') : '½')
+      : score.mate != null ? `${T('М', 'M')}${Math.abs(score.mate)}`
+      : ((Math.round(score.cp * sign / 10) || 0) / 10).toFixed(1).replace('-', '−').replace('.', T(',', '.'));
     $('#bar i').style.height = `${white}%`;
     $('#bar b').textContent = label;
-    $('#bar').setAttribute('aria-label', `Оценка: ${label}`);
+    $('#bar').setAttribute('aria-label', `${T('Оценка', 'Evaluation')}: ${label}`);
     $('#comment').innerHTML = cur
       ? `<h1><span class="chip g-${cur.grade}">${GRADES[cur.grade].sign}</span>${esc(sanRu(cur.san))}: ${GRADES[cur.grade].name.toLowerCase()}</h1><p>${esc(cur.text)}</p>`
-      : `<h1>${esc(data.opening || 'Партия разобрана')}</h1><p>Листай ходы кнопками или стрелками на клавиатуре.</p>`;
+      : `<h1>${esc(data.opening || T('Партия разобрана', 'Review ready'))}</h1><p>${T('Листай ходы кнопками или стрелками на клавиатуре.', 'Step through the moves with the buttons or the arrow keys.')}</p>`;
 
     $('#moves [aria-current]')?.removeAttribute('aria-current');
     const el = $(`#moves [data-i="${at}"]`), box = $('#moves');
@@ -223,7 +225,7 @@ async function analyse(app, signal, game) {
       showBest = true;
       board.show(new Chess(cur.fen));
       board.arrow(cur.best.pv[0]);
-      $('#comment').innerHTML = `<h1><span class="chip g-best">★</span>Лучше было так</h1><p>${esc(lineToSan(cur.fen, cur.best.pv, 8))}</p>`;
+      $('#comment').innerHTML = `<h1><span class="chip g-best">★</span>${T('Лучше было так', 'Better was')}</h1><p>${esc(lineToSan(cur.fen, cur.best.pv, 8))}</p>`;
     },
   }, signal);
   document.addEventListener('keydown', e => {
@@ -239,11 +241,11 @@ async function analyse(app, signal, game) {
   try {
     data = await analyseGame(moves, {
       depth: 18, signal,
-      onProgress: (n, all) => { $('#prog').value = n; $('#progressText').textContent = `Позиция ${n} из ${all}`; },
+      onProgress: (n, all) => { $('#prog').value = n; $('#progressText').textContent = T(`Позиция ${n} из ${all}`, `Position ${n} of ${all}`); },
     });
   } catch (e) {
     if (e.name === 'AbortError') return;
-    $('#progress').innerHTML = `<h1>Разбор не получился</h1><p>${esc(e.message)}. Обнови страницу и попробуй ещё раз.</p>`;
+    $('#progress').innerHTML = `<h1>${T('Разбор не получился', 'Review failed')}</h1><p>${esc(e.message)}. ${T('Обнови страницу и попробуй ещё раз.', 'Reload the page and try again.')}</p>`;
     return;
   }
   if (signal.aborted) return;
@@ -262,7 +264,7 @@ async function analyse(app, signal, game) {
   $('#moves').innerHTML = rows.map(r => `<li><span class="no">${r.no}.</span>${r.cells.join('')}</li>`).join('');
 
   const count = (c, g) => data.filter(m => m.color === c && m.grade === g).length;
-  $('#summary').innerHTML = `<thead><tr><th scope="col">Ходы</th><th scope="col">Белые</th><th scope="col">Чёрные</th></tr></thead><tbody>${
+  $('#summary').innerHTML = `<thead><tr><th scope="col">${T('Ходы', 'Moves')}</th><th scope="col">${T('Белые', 'White')}</th><th scope="col">${T('Чёрные', 'Black')}</th></tr></thead><tbody>${
     Object.entries(GRADES).filter(([g]) => count('w', g) + count('b', g)).map(([g, v]) =>
       `<tr><th scope="row"><span class="chip g-${g}">${v.sign}</span>${v.many}</th><td>${count('w', g)}</td><td>${count('b', g)}</td></tr>`).join('')}</tbody>`;
 
@@ -288,9 +290,9 @@ function saveMistakes(data, me, name) {
   for (const m of data) {
     if (m.color !== me || !['mistake', 'miss', 'blunder'].includes(m.grade)) continue;
     if (store.mistakes.some(x => x.fen === m.fen)) continue;
-    store.mistakes.push({ id: m.fen, fen: m.fen, line: [m.best.pv[0]], played: m.san, from: `${name.w} – ${name.b}, ход ${new Chess(m.fen).moveNumber()}` });
+    store.mistakes.push({ id: m.fen, fen: m.fen, line: [m.best.pv[0]], played: m.san, from: `${name.w} – ${name.b}`, no: new Chess(m.fen).moveNumber() });
     added++;
   }
   save();
-  if (store.mistakes.length) $('#after').innerHTML = `<button class="main" data-do="mine">Решить свои ошибки${added ? ` (новых: ${added})` : ''}</button>`;
+  if (store.mistakes.length) $('#after').innerHTML = `<button class="main" data-do="mine">${T('Решить свои ошибки', 'Solve your mistakes')}${added ? ` (${T('новых', 'new')}: ${added})` : ''}</button>`;
 }

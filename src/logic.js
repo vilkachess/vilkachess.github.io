@@ -1,27 +1,34 @@
 // Шахматная логика без привязки к интерфейсу: оценка ходов и объяснения.
 import { Chess } from 'chess.js';
+import { T, lang } from './i18n.js';
 
 export const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
-const ACC = { p: 'пешку', n: 'коня', b: 'слона', r: 'ладью', q: 'ферзя', k: 'короля' };
-const GEN = { p: 'пешки', n: 'коня', b: 'слона', r: 'ладьи', q: 'ферзя', k: 'короля' };
+const ACC_RU = { p: 'пешку', n: 'коня', b: 'слона', r: 'ладью', q: 'ферзя', k: 'короля' };
+const GEN_RU = { p: 'пешки', n: 'коня', b: 'слона', r: 'ладьи', q: 'ферзя', k: 'короля' };
+const EN = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+// Названия фигур в нужном падеже: на английском падежей нет, добавляем артикль
+const ACC = new Proxy({}, { get: (_, t) => T(ACC_RU[t], 'the ' + EN[t]) });
+const GEN = new Proxy({}, { get: (_, t) => T(GEN_RU[t], EN[t]) });
 const RU = { K: 'Кр', Q: 'Ф', R: 'Л', B: 'С', N: 'К' };
 
+const grade = (sign, ru, ruMany, en, enMany) => ({ sign, get name() { return T(ru, en); }, get many() { return T(ruMany, enMany); } });
 export const GRADES = {
-  brilliant:  { name: 'Бриллиант',  many: 'Бриллианты',  sign: '!!' },
-  great:      { name: 'Сильный ход', many: 'Сильные',     sign: '!' },
-  best:       { name: 'Лучший ход',  many: 'Лучшие',      sign: '★' },
-  excellent:  { name: 'Отлично',     many: 'Отличные',    sign: '✓' },
-  good:       { name: 'Хорошо',      many: 'Хорошие',     sign: '·' },
-  book:       { name: 'Теория',      many: 'Теория',      sign: '≡' },
-  forced:     { name: 'Вынужденно',  many: 'Вынужденные', sign: '→' },
-  inaccuracy: { name: 'Неточность',  many: 'Неточности',  sign: '?!' },
-  mistake:    { name: 'Ошибка',      many: 'Ошибки',      sign: '?' },
-  miss:       { name: 'Упущено',     many: 'Упущено',     sign: '✕' },
-  blunder:    { name: 'Бландер',     many: 'Бландеры',    sign: '??' },
+  brilliant:  grade('!!', 'Бриллиант', 'Бриллианты', 'Brilliant', 'Brilliant'),
+  great:      grade('!', 'Сильный ход', 'Сильные', 'Great move', 'Great'),
+  best:       grade('★', 'Лучший ход', 'Лучшие', 'Best move', 'Best'),
+  excellent:  grade('✓', 'Отлично', 'Отличные', 'Excellent', 'Excellent'),
+  good:       grade('·', 'Хорошо', 'Хорошие', 'Good', 'Good'),
+  book:       grade('≡', 'Теория', 'Теория', 'Book', 'Book'),
+  forced:     grade('→', 'Вынужденно', 'Вынужденные', 'Forced', 'Forced'),
+  inaccuracy: grade('?!', 'Неточность', 'Неточности', 'Inaccuracy', 'Inaccuracies'),
+  mistake:    grade('?', 'Ошибка', 'Ошибки', 'Mistake', 'Mistakes'),
+  miss:       grade('✕', 'Упущено', 'Упущено', 'Miss', 'Misses'),
+  blunder:    grade('??', 'Бландер', 'Бландеры', 'Blunder', 'Blunders'),
 };
 export const BAD = new Set(['inaccuracy', 'mistake', 'miss', 'blunder']);
 
-export const sanRu = san => san.replace(/[KQRBN]/g, c => RU[c]);
+/** Запись хода на языке интерфейса: по-русски фигуры обозначаются Кр, Ф, Л, С, К. */
+export const sanRu = san => lang === 'en' ? san : san.replace(/[KQRBN]/g, c => RU[c]);
 export const epd = fen => fen.split(' ').slice(0, 3).join(' ');
 export const uciOf = m => m.from + m.to + (m.promotion || '');
 export const playUci = (chess, uci) =>
@@ -158,10 +165,10 @@ const plural = (n, a, b, c) => {
   const d = n % 10, h = n % 100;
   return d === 1 && h !== 11 ? a : d >= 2 && d <= 4 && (h < 12 || h > 14) ? b : c;
 };
-const inMoves = n => `${n} ${plural(n, 'ход', 'хода', 'ходов')}`;
-const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' и ' + a.at(-1);
-const targets = ps => list(ps.slice(0, 3).map(p => `${ACC[p.type]} ${p.square}`));
-const amount = v => v >= 9 ? 'ферзя' : v >= 5 ? 'ладью' : v >= 3 ? 'фигуру' : v === 2 ? 'качество или две пешки' : 'пешку';
+const inMoves = n => T(`${n} ${plural(n, 'ход', 'хода', 'ходов')}`, `${n}`);
+const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + T(' и ', ' and ') + a.at(-1);
+const targets = ps => list(ps.slice(0, 3).map(p => T(`${ACC[p.type]} ${p.square}`, `the ${EN[p.type]} on ${p.square}`)));
+const amount = v => v >= 9 ? T('ферзя', 'a queen') : v >= 5 ? T('ладью', 'a rook') : v >= 3 ? T('фигуру', 'a piece') : v === 2 ? T('качество или две пешки', 'the exchange or two pawns') : T('пешку', 'a pawn');
 
 /** Чем хорош ход: мат, выигрыш материала, вилка. Возвращает фразу или null. */
 function idea(fen, line) {
@@ -172,14 +179,14 @@ function idea(fen, line) {
   const me = chess.turn();
   const m = playUci(chess, uci);
   const san = sanRu(m.san);
-  if (chess.isCheckmate()) return { san, kind: 'mate', text: `${san} ставит мат` };
-  if (line.mate > 0) return { san, kind: 'mate', text: `${san} ведёт к мату в ${inMoves(line.mate)}` };
+  if (chess.isCheckmate()) return { san, kind: 'mate', text: T(`${san} ставит мат`, `${san} is checkmate`) };
+  if (line.mate > 0) return { san, kind: 'mate', text: T(`${san} ведёт к мату в ${inMoves(line.mate)}`, `${san} leads to mate in ${line.mate}`) };
   if (m.captured && cap.move?.to === m.to && cap.gain >= 1)
-    return { san, kind: 'win', text: `${san} выигрывает ${ACC[m.captured]} на ${m.to}` };
+    return { san, kind: 'win', text: T(`${san} выигрывает ${ACC[m.captured]} на ${m.to}`, `${san} wins the ${EN[m.captured]} on ${m.to}`) };
   const hit = attackedBy(chess.fen(), m);
-  if (hit.length >= 2) return { san, kind: 'fork', text: `${san} нападает сразу на ${targets(hit)}` };
+  if (hit.length >= 2) return { san, kind: 'fork', text: T(`${san} нападает сразу на ${targets(hit)}`, `${san} attacks ${targets(hit)} at once`) };
   const gain = swing(fen, line.pv, me);
-  if (gain >= 1) return { san, kind: 'win', text: `${san} в несколько ходов выигрывает ${amount(gain)}` };
+  if (gain >= 1) return { san, kind: 'win', text: T(`${san} в несколько ходов выигрывает ${amount(gain)}`, `${san} wins ${amount(gain)} within a few moves`) };
   return { san, kind: 'quiet', text: null };
 }
 
@@ -191,58 +198,60 @@ export function explainMove(ctx, g) {
   const out = [];
   const chess = new Chess(fen);
 
-  if (g.mated) return 'Мат. Партия окончена.';
-  if (g.grade === 'forced') return 'Другого хода по правилам не было.';
-  if (g.grade === 'book') return opening ? `Известный ход: ${opening}.` : 'Известный дебютный ход.';
+  if (g.mated) return T('Мат. Партия окончена.', 'Checkmate. The game is over.');
+  if (g.grade === 'forced') return T('Другого хода по правилам не было.', 'This was the only legal move.');
+  if (g.grade === 'book') return opening ? T(`Известный ход: ${opening}.`, `Book move: ${opening}.`) : T('Известный дебютный ход.', 'A known opening move.');
 
   if (BAD.has(g.grade)) {
     const reply = after[0];
     const r = reply && !g.drawn ? idea(g.fenAfter, reply) : null;
     const want = idea(fen, best);
-    if (g.drawn) out.push('Ход приводит к ничьей, хотя позиция позволяла бороться за большее.');
-    else if (best?.mate > 0 && !(reply?.mate < 0)) out.push(`Здесь был мат в ${inMoves(best.mate)}: ${want.san}.`);
-    else if (r?.kind === 'mate') out.push(`Теперь ${r.text} у соперника.`.replace('ставит мат у соперника', 'ставит мат').replace(' у соперника', ', и защиты нет'));
-    else if (r?.text) out.push(`Ответ соперника: ${r.text}.`);
+    if (g.drawn) out.push(T('Ход приводит к ничьей, хотя позиция позволяла бороться за большее.', 'This move allows a draw, though the position offered more.'));
+    else if (best?.mate > 0 && !(reply?.mate < 0)) out.push(T(`Здесь был мат в ${inMoves(best.mate)}: ${want.san}.`, `There was mate in ${best.mate} here: ${want.san}.`));
+    else if (r?.kind === 'mate') out.push(T(`Теперь ${r.text} у соперника.`.replace('ставит мат у соперника', 'ставит мат').replace(' у соперника', ', и защиты нет'),
+      r.text.endsWith('checkmate') ? `Now the opponent has ${r.text.replace(' is checkmate', '')}, checkmate.` : `Now the opponent has ${r.text.replace(' leads to', ', which leads to')}, and there is no defence.`));
+    else if (r?.text) out.push(T(`Ответ соперника: ${r.text}.`, `The opponent replies: ${r.text}.`));
 
-    if (want?.text && best.mate == null) out.push(`Сильнее было иначе: ${want.text}.`);
+    if (want?.text && best.mate == null) out.push(T(`Сильнее было иначе: ${want.text}.`, `Stronger was: ${want.text}.`));
     else if (want && best.mate == null) {
       const why = !r?.text && principle(chess, m);
       if (why) out.push(why);
-      out.push(`Сильнее было ${want.san}${r?.text || why ? '' : `, например ${lineToSan(fen, best.pv, 4)}`}.`);
+      out.push(T(`Сильнее было ${want.san}`, `Stronger was ${want.san}`) + (r?.text || why ? '' : T(`, например ${lineToSan(fen, best.pv, 4)}`, `, for example ${lineToSan(fen, best.pv, 4)}`)) + '.');
     }
     return out.join(' ');
   }
 
   if (g.grade === 'brilliant')
-    return `Жертва ${GEN[g.sacrifice.captured]}: соперник может взять на ${g.sacrifice.to}, но тебе это выгодно. Вариант: ${lineToSan(g.fenAfter, after[0]?.pv || [], 5)}.`;
+    return T(`Жертва ${GEN[g.sacrifice.captured]}: соперник может взять на ${g.sacrifice.to}, но тебе это выгодно. Вариант: ${lineToSan(g.fenAfter, after[0]?.pv || [], 5)}.`,
+      `A ${GEN[g.sacrifice.captured]} sacrifice: the opponent can take on ${g.sacrifice.to}, but it works in your favour. Line: ${lineToSan(g.fenAfter, after[0]?.pv || [], 5)}.`);
 
   const mine = idea(fen, { ...(g.isBest ? best : { cp: 0 }), pv: g.isBest ? best.pv : [uciOf(m)] });
-  if (g.grade === 'great') return `${mine?.text ? mine.text + '. ' : ''}Единственный по-настоящему сильный ход: остальные заметно хуже.`;
+  if (g.grade === 'great') return `${mine?.text ? mine.text + '. ' : ''}${T('Единственный по-настоящему сильный ход: остальные заметно хуже.', 'The only really strong move: everything else is clearly worse.')}`;
   if (mine?.text) return mine.text + '.';
   const p = praise(chess, m);
   if (p) return p;
-  if (g.grade === 'good') return `Нормальный ход. Чуть точнее было ${idea(fen, best)?.san}.`;
-  return g.isBest ? 'Движок выбрал бы то же самое.' : 'Почти не уступает лучшему ходу.';
+  if (g.grade === 'good') return T(`Нормальный ход. Чуть точнее было ${idea(fen, best)?.san}.`, `A decent move. Slightly more precise was ${idea(fen, best)?.san}.`);
+  return g.isBest ? T('Движок выбрал бы то же самое.', 'The engine would play the same.') : T('Почти не уступает лучшему ходу.', 'Nearly as good as the best move.');
 }
 
 function praise(chess, m) {
-  if (m.san.startsWith('O-O')) return 'Рокировка: король в безопасности, ладья входит в игру.';
+  if (m.san.startsWith('O-O')) return T('Рокировка: король в безопасности, ладья входит в игру.', 'Castling: the king is safe and the rook joins the game.');
   if (chess.moveNumber() <= 12) {
     const home = m.color === 'w' ? '1' : '8';
-    if ((m.piece === 'n' || m.piece === 'b') && m.from[1] === home) return 'Развитие: ещё одна фигура вступает в игру.';
-    if (m.piece === 'p' && 'de'.includes(m.to[0]) && '45'.includes(m.to[1])) return 'Пешка занимает центр и открывает дорогу фигурам.';
+    if ((m.piece === 'n' || m.piece === 'b') && m.from[1] === home) return T('Развитие: ещё одна фигура вступает в игру.', 'Development: one more piece joins the game.');
+    if (m.piece === 'p' && 'de'.includes(m.to[0]) && '45'.includes(m.to[1])) return T('Пешка занимает центр и открывает дорогу фигурам.', 'The pawn takes the centre and opens lines for the pieces.');
   }
   return null;
 }
 
 function principle(chess, m) {
   if (chess.moveNumber() > 12) return null;
-  if (m.piece === 'q' && chess.moveNumber() <= 6) return 'Ферзь вышел рано: на него будут нападать с темпом.';
-  if (m.piece === 'k' && !m.san.startsWith('O-O')) return 'Король теряет право на рокировку.';
-  if (m.piece === 'n' && 'ah'.includes(m.to[0])) return 'Конь на краю доски контролирует мало полей.';
-  if (m.piece === 'p' && 'fgh'.includes(m.to[0])) return 'Ход пешкой ослабляет королевский фланг и не помогает развитию.';
+  if (m.piece === 'q' && chess.moveNumber() <= 6) return T('Ферзь вышел рано: на него будут нападать с темпом.', 'The queen came out early and will be attacked with tempo.');
+  if (m.piece === 'k' && !m.san.startsWith('O-O')) return T('Король теряет право на рокировку.', 'The king loses the right to castle.');
+  if (m.piece === 'n' && 'ah'.includes(m.to[0])) return T('Конь на краю доски контролирует мало полей.', 'A knight on the rim controls few squares.');
+  if (m.piece === 'p' && 'fgh'.includes(m.to[0])) return T('Ход пешкой ослабляет королевский фланг и не помогает развитию.', 'This pawn move weakens the kingside and does not help development.');
   const home = m.color === 'w' ? '1' : '8';
-  if ((m.piece === 'n' || m.piece === 'b') && m.from[1] !== home) return 'В дебюте лучше не ходить одной фигурой дважды, пока остальные стоят дома.';
+  if ((m.piece === 'n' || m.piece === 'b') && m.from[1] !== home) return T('В дебюте лучше не ходить одной фигурой дважды, пока остальные стоят дома.', 'In the opening, avoid moving the same piece twice while others are still at home.');
   return null;
 }
 
@@ -251,11 +260,11 @@ export function hintText(fen, line) {
   const i = idea(fen, line);
   const chess = new Chess(fen);
   const piece = chess.get(line.pv[0].slice(0, 2));
-  const lead = i.kind === 'mate' ? 'Здесь есть форсированный мат.'
-    : i.kind === 'win' ? 'Здесь можно выиграть материал.'
-    : i.kind === 'fork' ? 'Ищи двойной удар.'
-    : 'Тактики нет, улучшай позицию.';
-  return `${lead} Посмотри на ${ACC[piece.type]} ${line.pv[0].slice(0, 2)}.`;
+  const lead = i.kind === 'mate' ? T('Здесь есть форсированный мат.', 'There is a forced mate here.')
+    : i.kind === 'win' ? T('Здесь можно выиграть материал.', 'You can win material here.')
+    : i.kind === 'fork' ? T('Ищи двойной удар.', 'Look for a double attack.')
+    : T('Тактики нет, улучшай позицию.', 'No tactics here, improve your position.');
+  return lead + T(` Посмотри на ${ACC[piece.type]} ${line.pv[0].slice(0, 2)}.`, ` Look at the ${EN[piece.type]} on ${line.pv[0].slice(0, 2)}.`);
 }
 
 // Рейтинги Lichess заметно выше, чем на chess.com: внизу шкалы разница около 400, вверху около 150.

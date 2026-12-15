@@ -6,40 +6,45 @@ import { $, esc, actions, wait } from './ui.js';
 import { GRADES, BAD, gradeMove, explainMove, hintText, epd, uciOf, sanRu, playUci, winPct } from './logic.js';
 import { THEMES } from './puzzles.js';
 import { loadOpenings, reviewGame } from './review.js';
+import { openingRu } from './openings.js';
+import { T } from './i18n.js';
 
 // Слабые уровни выбирают ход случайно среди нескольких вариантов:
 // noise - разброс в сантипешках, random - доля совсем случайных ходов.
+// Название и подпись меняются вместе с языком
+const level = (ru, en, about, extra) => ({ get name() { return T(ru, en); }, get about() { return about ? T(`около ${about}`, `about ${about}`) : T('полная сила', 'full strength'); }, ...extra });
 const LEVELS = [
-  { name: 'Первые шаги', about: 'около 400', noise: 350, random: 0.3 },
-  { name: 'Новичок', about: 'около 700', noise: 200, random: 0.14 },
-  { name: 'Любитель', about: 'около 1000', noise: 110, random: 0.05 },
-  { name: 'Уверенный', about: 'около 1400', elo: 1400 },
-  { name: 'Клубный игрок', about: 'около 1800', elo: 1800 },
-  { name: 'Мастер', about: 'около 2300', elo: 2300 },
-  { name: 'Без поблажек', about: 'полная сила' },
+  level('Первые шаги', 'First steps', 400, { noise: 350, random: 0.3 }),
+  level('Новичок', 'Beginner', 700, { noise: 200, random: 0.14 }),
+  level('Любитель', 'Casual', 1000, { noise: 110, random: 0.05 }),
+  level('Уверенный', 'Intermediate', 1400, { elo: 1400 }),
+  level('Клубный игрок', 'Club player', 1800, { elo: 1800 }),
+  level('Мастер', 'Master', 2300, { elo: 2300 }),
+  level('Без поблажек', 'No mercy', 0, {}),
 ];
-const opening = (name, color, moves) => ({ name, color, moves: moves.split(' ') });
+const opening = (ru, en, color, moves) => ({ get name() { return T(ru, en); }, color, moves: moves.split(' ') });
+const ending = (ru, en, color, fen, goal, tipRu, tipEn) => ({ get name() { return T(ru, en); }, get tip() { return T(tipRu, tipEn); }, color, fen, goal });
 export const STARTS = {
-  normal: { name: 'Обычная партия' },
-  italian: opening('Итальянская партия', 'w', 'e4 e5 Nf3 Nc6 Bc4'),
-  spanish: opening('Испанская партия', 'w', 'e4 e5 Nf3 Nc6 Bb5'),
-  scotch: opening('Шотландская партия', 'w', 'e4 e5 Nf3 Nc6 d4'),
-  kingsgambit: opening('Королевский гамбит', 'w', 'e4 e5 f4'),
-  queens: opening('Ферзевый гамбит', 'w', 'd4 d5 c4'),
-  london: opening('Лондонская система', 'w', 'd4 d5 Bf4'),
-  sicilian: opening('Сицилианская защита', 'b', 'e4 c5'),
-  french: opening('Французская защита', 'b', 'e4 e6'),
-  caro: opening('Защита Каро-Канн', 'b', 'e4 c6'),
-  scandi: opening('Скандинавская защита', 'b', 'e4 d5'),
-  kingsindian: opening('Староиндийская защита', 'b', 'd4 Nf6 c4 g6'),
-  qmate: { name: 'Мат ферзём', color: 'w', fen: '8/8/8/4k3/8/8/8/3QK3 w - - 0 1', goal: 'win', tip: 'Отрезай короля ферзём и подводи своего короля. Следи, чтобы не вышел пат.' },
-  rmate: { name: 'Мат ладьёй', color: 'w', fen: '8/8/8/4k3/8/8/8/R3K3 w - - 0 1', goal: 'win', tip: 'Ладья отрезает короля по линии, а твой король встаёт напротив и вытесняет его к краю.' },
-  bbmate: { name: 'Мат двумя слонами', color: 'w', fen: '8/8/8/4k3/8/8/8/2B1KB2 w - - 0 1', goal: 'win', tip: 'Слоны рядом строят стену из диагоналей. Загоняй короля в угол.' },
-  opposition: { name: 'Король и пешка', color: 'w', fen: '8/8/8/4k3/8/4K3/4P3/8 b - - 0 1', goal: 'win', tip: 'Веди короля впереди пешки и занимай оппозицию: короли друг напротив друга, ход соперника.' },
-  lucena: { name: 'Позиция Лусены', color: 'w', fen: '1K6/1P1k4/8/8/8/8/r7/2R5 w - - 0 1', goal: 'win', tip: 'Построй мост: поставь ладью на четвёртую горизонталь, чтобы закрыть короля от шахов.' },
-  philidor: { name: 'Позиция Филидора', color: 'b', fen: '4k3/7R/8/3KP3/8/8/8/1r6 b - - 0 1', goal: 'draw', tip: 'Держи ладью на шестой горизонтали. Как только пешка пойдёт туда, уводи ладью назад и давай шахи с тыла.' },
+  normal: { get name() { return T('Обычная партия', 'Normal game'); } },
+  italian: opening('Итальянская партия', 'Italian Game', 'w', 'e4 e5 Nf3 Nc6 Bc4'),
+  spanish: opening('Испанская партия', 'Ruy Lopez', 'w', 'e4 e5 Nf3 Nc6 Bb5'),
+  scotch: opening('Шотландская партия', 'Scotch Game', 'w', 'e4 e5 Nf3 Nc6 d4'),
+  kingsgambit: opening('Королевский гамбит', "King's Gambit", 'w', 'e4 e5 f4'),
+  queens: opening('Ферзевый гамбит', "Queen's Gambit", 'w', 'd4 d5 c4'),
+  london: opening('Лондонская система', 'London System', 'w', 'd4 d5 Bf4'),
+  sicilian: opening('Сицилианская защита', 'Sicilian Defense', 'b', 'e4 c5'),
+  french: opening('Французская защита', 'French Defense', 'b', 'e4 e6'),
+  caro: opening('Защита Каро-Канн', 'Caro-Kann Defense', 'b', 'e4 c6'),
+  scandi: opening('Скандинавская защита', 'Scandinavian Defense', 'b', 'e4 d5'),
+  kingsindian: opening('Староиндийская защита', "King's Indian Defense", 'b', 'd4 Nf6 c4 g6'),
+  qmate: ending('Мат ферзём', 'Queen mate', 'w', '8/8/8/4k3/8/8/8/3QK3 w - - 0 1', 'win', 'Отрезай короля ферзём и подводи своего короля. Следи, чтобы не вышел пат.', 'Box the king in with the queen and bring your own king closer. Watch out for stalemate.'),
+  rmate: ending('Мат ладьёй', 'Rook mate', 'w', '8/8/8/4k3/8/8/8/R3K3 w - - 0 1', 'win', 'Ладья отрезает короля по линии, а твой король встаёт напротив и вытесняет его к краю.', 'The rook cuts the king off along a line, while your king stands opposite and pushes it to the edge.'),
+  bbmate: ending('Мат двумя слонами', 'Two bishops mate', 'w', '8/8/8/4k3/8/8/8/2B1KB2 w - - 0 1', 'win', 'Слоны рядом строят стену из диагоналей. Загоняй короля в угол.', 'Side by side, the bishops build a wall of diagonals. Drive the king into a corner.'),
+  opposition: ending('Король и пешка', 'King and pawn', 'w', '8/8/8/4k3/8/4K3/4P3/8 b - - 0 1', 'win', 'Веди короля впереди пешки и занимай оппозицию: короли друг напротив друга, ход соперника.', 'Lead with the king in front of the pawn and take the opposition: kings face each other with the opponent to move.'),
+  lucena: ending('Позиция Лусены', 'Lucena position', 'w', '1K6/1P1k4/8/8/8/8/r7/2R5 w - - 0 1', 'win', 'Построй мост: поставь ладью на четвёртую горизонталь, чтобы закрыть короля от шахов.', 'Build a bridge: put the rook on the fourth rank to shield your king from checks.'),
+  philidor: ending('Позиция Филидора', 'Philidor position', 'b', '4k3/7R/8/3KP3/8/8/8/1r6 b - - 0 1', 'draw', 'Держи ладью на шестой горизонтали. Как только пешка пойдёт туда, уводи ладью назад и давай шахи с тыла.', 'Keep your rook on the sixth rank. As soon as the pawn steps there, drop the rook back and check from behind.'),
 };
-const GROUPS = { Дебюты: k => STARTS[k].moves, Окончания: k => STARTS[k].fen };
+const GROUPS = [[['Дебюты', 'Openings'], k => STARTS[k].moves], [['Окончания', 'Endgames'], k => STARTS[k].fen]];
 
 /** Ход соперника нужной силы. */
 async function botMove(fen, level, signal) {
@@ -68,24 +73,24 @@ export function coach(app, signal) {
   const opts = store.coach, weak = weakSpots();
   app.innerHTML = `
     <section class="choose">
-      <h1>Сыграй, а тренер объяснит каждый ход</h1>
+      <h1>${T('Сыграй, а тренер объяснит каждый ход', 'Play, and the coach explains every move')}</h1>
       <form id="setup">
-        <fieldset><legend>Соперник</legend><div class="levels">${LEVELS.map((l, i) =>
+        <fieldset><legend>${T('Соперник', 'Opponent')}</legend><div class="levels">${LEVELS.map((l, i) =>
           `<label><input type="radio" name="level" value="${i}" ${i === opts.level ? 'checked' : ''}><span><b>${l.name}</b>${l.about}</span></label>`).join('')}</div></fieldset>
         <div class="row">
-          <label class="field grow">Что тренируем<select name="start"><option value="normal">Обычная партия</option>${Object.entries(GROUPS).map(([g, f]) =>
-            `<optgroup label="${g}">${Object.keys(STARTS).filter(f).map(k => `<option value="${k}">${STARTS[k].name}</option>`).join('')}</optgroup>`).join('')}</select></label>
-          <label class="field" id="colorField">Цвет<select name="color"><option value="w">Белые</option><option value="b">Чёрные</option><option value="r">Случайный</option></select></label>
-          <label class="field">Комментарии<select name="talk"><option value="all">К каждому ходу</option><option value="bad">Только к ошибкам</option></select></label>
+          <label class="field grow">${T('Что тренируем', 'What to practise')}<select name="start"><option value="normal">${STARTS.normal.name}</option>${GROUPS.map(([g, f]) =>
+            `<optgroup label="${T(...g)}">${Object.keys(STARTS).filter(f).map(k => `<option value="${k}">${STARTS[k].name}</option>`).join('')}</optgroup>`).join('')}</select></label>
+          <label class="field" id="colorField">${T('Цвет', 'Colour')}<select name="color"><option value="w">${T('Белые', 'White')}</option><option value="b">${T('Чёрные', 'Black')}</option><option value="r">${T('Случайный', 'Random')}</option></select></label>
+          <label class="field">${T('Комментарии', 'Comments')}<select name="talk"><option value="all">${T('К каждому ходу', 'Every move')}</option><option value="bad">${T('Только к ошибкам', 'Mistakes only')}</option></select></label>
         </div>
         <p class="note" id="tip"></p>
-        <button class="main">Начать</button>
+        <button class="main">${T('Начать', 'Start')}</button>
       </form>
-      <h2>Что подтянуть</h2>
+      <h2>${T('Что подтянуть', 'What to work on')}</h2>
       ${weak.length
-        ? `<p>По твоим пазлам чаще всего не получается вот это:</p><ul class="weak">${weak.map(w => `<li><a href="#puzzles?theme=${w.t}">${THEMES[w.t]}</a><span>${Math.round(w.rate * 100)}% верно</span></li>`).join('')}</ul>`
-        : '<p>Реши десяток-другой <a href="#puzzles">пазлов</a>, и тренер покажет темы, в которых ты ошибаешься чаще всего.</p>'}
-      ${store.mistakes.length ? `<p><a href="#puzzles?mode=mine">Ошибки из твоих партий</a>: ${store.mistakes.length}</p>` : ''}
+        ? `<p>${T('По твоим пазлам чаще всего не получается вот это:', 'Your puzzles show these themes go wrong most often:')}</p><ul class="weak">${weak.map(w => `<li><a href="#puzzles?theme=${w.t}">${THEMES[w.t]}</a><span>${Math.round(w.rate * 100)}% ${T('верно', 'correct')}</span></li>`).join('')}</ul>`
+        : T('<p>Реши десяток-другой <a href="#puzzles">пазлов</a>, и тренер покажет темы, в которых ты ошибаешься чаще всего.</p>', '<p>Solve a dozen or two <a href="#puzzles">puzzles</a> and the coach will show the themes you miss most often.</p>')}
+      ${store.mistakes.length ? `<p><a href="#puzzles?mode=mine">${T('Ошибки из твоих партий', 'Mistakes from your games')}</a>: ${store.mistakes.length}</p>` : ''}
     </section>`;
   const form = $('#setup');
   form.start.value = STARTS[opts.start] ? opts.start : 'normal';
@@ -94,7 +99,7 @@ export function coach(app, signal) {
   const sync = () => {
     const s = STARTS[form.start.value];
     $('#colorField').hidden = !!s.color;
-    $('#tip').textContent = s.tip || (s.color ? `Играешь ${s.color === 'w' ? 'белыми' : 'чёрными'}.` : '');
+    $('#tip').textContent = s.tip || (s.color ? (s.color === 'w' ? T('Играешь белыми.', 'You play White.') : T('Играешь чёрными.', 'You play Black.')) : '');
   };
   form.addEventListener('change', sync);
   sync();
@@ -123,7 +128,7 @@ async function play(app, outer, opts) {
     <section class="panel">
       <p class="vs">${level.name}, ${level.about}. ${start.name}.</p>
       <div id="status" class="status" aria-live="polite"></div>
-      <div class="row"><button data-do="hint" id="hint">Подсказка</button><button data-do="undo" id="undo">Вернуть ход</button><button data-do="flip">Перевернуть</button></div>
+      <div class="row"><button data-do="hint" id="hint">${T('Подсказка', 'Hint')}</button><button data-do="undo" id="undo">${T('Вернуть ход', 'Take back')}</button><button data-do="flip">${T('Перевернуть', 'Flip')}</button></div>
       <ol id="moves" class="moves"></ol>
       <div class="row" id="end"></div>
     </section>`;
@@ -138,7 +143,7 @@ async function play(app, outer, opts) {
   const stale = t => signal.aborted || t !== token;
   const guard = p => p.catch(e => {
     if (e.name === 'AbortError' || signal.aborted) return;
-    say('Движок остановился', `${e.message}. Обнови страницу и попробуй ещё раз.`);
+    say(T('Движок остановился', 'The engine stopped'), `${e.message}. ${T('Обнови страницу и попробуй ещё раз.', 'Reload the page and try again.')}`);
   });
   const last = () => chess.history({ verbose: true }).at(-1);
 
@@ -156,8 +161,8 @@ async function play(app, outer, opts) {
   function drawEnd() {
     $('#hint').disabled = over;
     $('#end').innerHTML = over
-      ? `${chess.history().length ? '<button class="main" data-do="review">Разобрать партию</button>' : ''}<button data-do="again">Ещё раз</button><button data-do="menu">Другие настройки</button>`
-      : '<button data-do="stop">Закончить</button>';
+      ? `${chess.history().length ? `<button class="main" data-do="review">${T('Разобрать партию', 'Review game')}</button>` : ''}<button data-do="again">${T('Ещё раз', 'Play again')}</button><button data-do="menu">${T('Другие настройки', 'Change settings')}</button>`
+      : `<button data-do="stop">${T('Закончить', 'Stop')}</button>`;
   }
 
   function finished() {
@@ -167,8 +172,8 @@ async function play(app, outer, opts) {
     board.lock();
     const mate = chess.isCheckmate(), won = mate && chess.turn() !== me;
     const goalMet = won || (start.goal === 'draw' && !mate);
-    say(won ? 'Мат! Победа за тобой' : mate ? 'Мат, победил соперник' : chess.isStalemate() ? 'Пат, ничья' : 'Ничья',
-      start.goal ? (goalMet ? 'Упражнение выполнено.' : 'Цель упражнения не достигнута. Попробуй ещё раз.') : 'Разбери партию, чтобы увидеть переломные моменты.');
+    say(won ? T('Мат! Победа за тобой', 'Checkmate! You win') : mate ? T('Мат, победил соперник', 'Checkmate, the opponent wins') : chess.isStalemate() ? T('Пат, ничья', 'Stalemate, draw') : T('Ничья', 'Draw'),
+      start.goal ? (goalMet ? T('Упражнение выполнено.', 'Exercise complete.') : T('Цель упражнения не достигнута. Попробуй ещё раз.', 'Goal not reached. Try again.')) : T('Разбери партию, чтобы увидеть переломные моменты.', 'Review the game to see the turning points.'));
     drawEnd();
     return true;
   }
@@ -194,15 +199,15 @@ async function play(app, outer, opts) {
     if (stale(t)) return;
 
     const named = book[epd(chess.fen())];
-    const ctx = { fen, uci: uciOf(m), before: lines, after, book: !start.fen && !!named, opening: named?.[1], prevLoss, prevTo };
+    const ctx = { fen, uci: uciOf(m), before: lines, after, book: !start.fen && !!named, opening: openingRu(named?.[1]), prevLoss, prevTo };
     const g = gradeMove(ctx);
     grades.set(chess.history().length - 1, g.grade);
     drawMoves();
     board.setBadge(m.to, g.grade);
     if (finished()) return;
     const bad = BAD.has(g.grade);
-    if (opts.talk === 'all' || bad) say(`${sanRu(m.san)}: ${GRADES[g.grade].name.toLowerCase()}`, explainMove(ctx, g) + (g.loss >= 10 ? ' Можешь вернуть ход и попробовать иначе.' : ''), g.grade);
-    else say('Соперник думает');
+    if (opts.talk === 'all' || bad) say(`${sanRu(m.san)}: ${GRADES[g.grade].name.toLowerCase()}`, explainMove(ctx, g) + (g.loss >= 10 ? T(' Можешь вернуть ход и попробовать иначе.', ' You can take it back and try something else.') : ''), g.grade);
+    else say(T('Соперник думает', 'Opponent is thinking'));
     await wait(bad ? 1400 : 600, signal);
     if (!stale(t)) await reply(t, after);
   }
@@ -215,12 +220,12 @@ async function play(app, outer, opts) {
     board.show(chess, { last: m });
     drawMoves();
     if (finished()) return;
-    if (!$('#status .chip')) say('Твой ход', start.tip || '');
+    if (!$('#status .chip')) say(T('Твой ход', 'Your move'), start.tip || '');
     myTurn();
     const now = await before;
     if (stale(t)) return;
     prevLoss = seen?.[0] ? Math.max(0, winPct(seen[0]) + winPct(now[0]) - 100) : 0;
-    if (prevLoss >= 15 && !hints) $('#status').insertAdjacentHTML('beforeend', `<p><b>Соперник ошибся ходом ${esc(sanRu(m.san))}.</b> Найди, как этим воспользоваться.</p>`);
+    if (prevLoss >= 15 && !hints) $('#status').insertAdjacentHTML('beforeend', T(`<p><b>Соперник ошибся ходом ${esc(sanRu(m.san))}.</b> Найди, как этим воспользоваться.</p>`, `<p><b>The opponent went wrong with ${esc(sanRu(m.san))}.</b> Find a way to punish it.</p>`));
   }
 
   const restart = fn => { run.abort(); app.innerHTML = ''; fn(); };
@@ -233,10 +238,10 @@ async function play(app, outer, opts) {
       hints++;
       if (hints === 1) {
         board.hint(lines[0].pv[0].slice(0, 2));
-        say('Подсказка', `${hintText(chess.fen(), lines[0])} Нажми ещё раз, чтобы увидеть ход.`);
+        say(T('Подсказка', 'Hint'), `${hintText(chess.fen(), lines[0])} ${T('Нажми ещё раз, чтобы увидеть ход.', 'Press again to see the move.')}`);
       } else {
         board.arrow(lines[0].pv[0]);
-        say('Подсказка', 'Сильнейший ход показан стрелкой.');
+        say(T('Подсказка', 'Hint'), T('Сильнейший ход показан стрелкой.', 'The strongest move is shown with an arrow.'));
       }
     })()),
     undo: () => {
@@ -249,13 +254,13 @@ async function play(app, outer, opts) {
       board.show(chess, { last: last() });
       drawMoves();
       drawEnd();
-      say('Ход возвращён', 'Попробуй найти что-то получше.');
+      say(T('Ход возвращён', 'Move taken back'), T('Попробуй найти что-то получше.', 'Try to find something better.'));
       if (chess.turn() === me) myTurn(); else guard(reply(t));
     },
-    stop: () => { token++; over = true; board.cancelPremoves(); board.lock(); say('Партия остановлена', 'Разбери её или начни новую.'); drawEnd(); },
+    stop: () => { token++; over = true; board.cancelPremoves(); board.lock(); say(T('Партия остановлена', 'Game stopped'), T('Разбери её или начни новую.', 'Review it or start a new one.')); drawEnd(); },
     review: () => {
-      chess.setHeader('White', me === 'w' ? 'Ты' : level.name);
-      chess.setHeader('Black', me === 'b' ? 'Ты' : level.name);
+      chess.setHeader('White', me === 'w' ? T('Ты', 'You') : level.name);
+      chess.setHeader('Black', me === 'b' ? T('Ты', 'You') : level.name);
       reviewGame({ pgn: chess.pgn(), me });
     },
     again: () => restart(() => play(app, outer, opts)),
@@ -265,10 +270,10 @@ async function play(app, outer, opts) {
   drawMoves();
   drawEnd();
   if (chess.turn() === me) {
-    say('Твой ход', start.tip || (start.moves ? `${start.name}: продолжай развивать фигуры.` : 'Займи центр и выводи фигуры.'));
+    say(T('Твой ход', 'Your move'), start.tip || (start.moves ? T(`${start.name}: продолжай развивать фигуры.`, `${start.name}: keep developing your pieces.`) : T('Займи центр и выводи фигуры.', 'Take the centre and develop your pieces.')));
     myTurn();
   } else {
-    say('Соперник думает');
+    say(T('Соперник думает', 'Opponent is thinking'));
     guard(reply(token));
   }
 }

@@ -22,7 +22,10 @@ const RU = {
   'Nimzo-Larsen Attack': 'Дебют Ларсена', 'Polish Opening': 'Дебют Сокольского', 'Grob Opening': 'Дебют Гроба',
   "Van't Kruijs Opening": 'Начало e3', 'Hungarian Opening': 'Начало g3', 'Rat Defense': 'Защита 1...d6', 'Blackmar-Diemer Gambit': 'Гамбит Блэкмара-Димера',
 };
+import { lang } from './i18n.js';
+/** Название дебюта на языке интерфейса (в базе они на английском). */
 export function openingRu(name) {
+  if (!name || lang === 'en') return name;
   const i = name.search(/[:,]/), head = i < 0 ? name : name.slice(0, i);
   return RU[head] ? RU[head] + (i < 0 ? '' : name.slice(i)) : name;
 }

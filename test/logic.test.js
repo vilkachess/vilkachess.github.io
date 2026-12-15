@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { Chess } from 'chess.js';
 import * as L from '../src/logic.js';
 import { parseInfo } from '../src/engine.js';
+import { setLang } from '../src/i18n.js';
 
 const require = createRequire(import.meta.url);
 let waiter = () => {};
@@ -76,4 +77,19 @@ test('премувы: куда фигура может пойти', () => {
   assert.ok(L.canReach('bp', 'e7', 'e5') && !L.canReach('bp', 'e7', 'e8'));
   assert.ok(L.canReach('wk', 'e1', 'g1') && !L.canReach('wk', 'e2', 'g2'));
   assert.ok(L.canReach('bq', 'd8', 'h4') && !L.canReach('bq', 'd8', 'e6'));
+});
+
+test('объяснения на английском', async () => {
+  setLang('en');
+  try {
+    const a = await judge('rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', 'd1g4');
+    assert.match(a.text, /queen on g4/); assert.doesNotMatch(a.text, /[А-Яа-я]/); console.log(a.text);
+    const b = await judge('6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1', 'g1f1');
+    assert.match(b.text, /mate in 1 here: Ra8#/); console.log(b.text);
+    const c = await judge('4kb1r/p2n1ppp/4q3/4p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 1 16', 'b3b8');
+    assert.doesNotMatch(c.text, /[А-Яа-я]/); console.log(c.text);
+    const d = await judge('r3k3/8/8/3N4/8/8/8/4K3 w - - 0 1', 'd5c7');
+    assert.match(d.text, /attacks .* at once/); console.log(d.text);
+    assert.equal(L.GRADES.blunder.name, 'Blunder'); assert.equal(L.sanRu('Nf3'), 'Nf3');
+  } finally { setLang('ru'); }
 });

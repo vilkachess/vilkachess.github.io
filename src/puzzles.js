@@ -2,9 +2,10 @@ import { Chess } from 'chess.js';
 import { Board } from './board.js';
 import { store, save } from './store.js';
 import { $, esc, wait, actions } from './ui.js';
+import { T } from './i18n.js';
 import { playUci, uciOf, sanRu, lineToSan, toChessCom } from './logic.js';
 
-export const THEMES = {
+const THEMES_RU = {
   mateIn1: 'Мат в 1 ход', mateIn2: 'Мат в 2 хода', mateIn3: 'Мат в 3 хода', mateIn4: 'Мат в 4 хода',
   fork: 'Вилка', pin: 'Связка', skewer: 'Линейный удар', discoveredAttack: 'Вскрытое нападение', doubleCheck: 'Двойной шах',
   hangingPiece: 'Незащищённая фигура', trappedPiece: 'Пойманная фигура', sacrifice: 'Жертва', deflection: 'Отвлечение',
@@ -16,6 +17,48 @@ export const THEMES = {
   pawnEndgame: 'Пешечный эндшпиль', rookEndgame: 'Ладейный эндшпиль', knightEndgame: 'Коневой эндшпиль',
   bishopEndgame: 'Слоновый эндшпиль', queenEndgame: 'Ферзевый эндшпиль',
 };
+const THEMES_EN = {
+  mateIn1: 'Mate in 1',
+  mateIn2: 'Mate in 2',
+  mateIn3: 'Mate in 3',
+  mateIn4: 'Mate in 4',
+  fork: 'Fork',
+  pin: 'Pin',
+  skewer: 'Skewer',
+  discoveredAttack: 'Discovered attack',
+  doubleCheck: 'Double check',
+  hangingPiece: 'Hanging piece',
+  trappedPiece: 'Trapped piece',
+  sacrifice: 'Sacrifice',
+  deflection: 'Deflection',
+  attraction: 'Attraction',
+  clearance: 'Clearance',
+  interference: 'Interference',
+  intermezzo: 'Intermezzo',
+  quietMove: 'Quiet move',
+  defensiveMove: 'Defensive move',
+  zugzwang: 'Zugzwang',
+  xRayAttack: 'X-ray attack',
+  backRankMate: 'Back rank mate',
+  smotheredMate: 'Smothered mate',
+  kingsideAttack: 'Kingside attack',
+  queensideAttack: 'Queenside attack',
+  attackingF2F7: 'Attacking f2 or f7',
+  exposedKing: 'Exposed king',
+  promotion: 'Promotion',
+  advancedPawn: 'Advanced pawn',
+  opening: 'Opening',
+  middlegame: 'Middlegame',
+  endgame: 'Endgame',
+  pawnEndgame: 'Pawn endgame',
+  rookEndgame: 'Rook endgame',
+  knightEndgame: 'Knight endgame',
+  bishopEndgame: 'Bishop endgame',
+  queenEndgame: 'Queen endgame',
+};
+/** Темы пазлов на языке интерфейса. */
+export const THEMES = {};
+for (const k of Object.keys(THEMES_RU)) Object.defineProperty(THEMES, k, { enumerable: true, get: () => T(THEMES_RU[k], THEMES_EN[k]) });
 const RUSH_SECONDS = 180;
 
 let pool = null;
@@ -27,7 +70,7 @@ const fromRow = (id, fen, moves, rating, themes) => {
 async function loadPool() {
   if (pool) return pool;
   const res = await fetch(`${import.meta.env.BASE_URL}data/puzzles.json`);
-  if (!res.ok) throw new Error('нет файла с пазлами');
+  if (!res.ok) throw new Error(T('нет файла с пазлами', 'puzzle file is missing'));
   const d = await res.json();
   pool = d.rows.map(r => fromRow(r[0], r[1], r[2], r[3], r[4].map(i => d.themes[i])));
   pool.total = d.total;
@@ -44,7 +87,7 @@ function fetchMore(rating) {
     const where = `"Rating">=${mid - 100} AND "Rating"<=${mid + 100}`;
     const query = new URLSearchParams({ dataset: 'Lichess/chess-puzzles', config: 'default', split: 'train', where, offset, length: 100 });
     const res = await fetch(`https://datasets-server.huggingface.co/filter?${query}`);
-    if (!res.ok) throw new Error('база не ответила');
+    if (!res.ok) throw new Error(T('база не ответила', 'the database did not respond'));
     const data = await res.json();
     found.set(mid, data.num_rows_total);
     const known = new Set(pool.map(p => p.id));
@@ -72,13 +115,13 @@ export async function puzzles(app, signal, params) {
   app.innerHTML = `
     <div class="stage"><div id="board"></div></div>
     <section class="panel">
-      <div class="seg" role="group" aria-label="Режим">
-        <button data-do="mode" data-mode="train">Тренировка</button>
-        <button data-do="mode" data-mode="rush">На время</button>
-        <button data-do="mode" data-mode="mine">Мои ошибки</button>
+      <div class="seg" role="group" aria-label="${T('Режим', 'Mode')}">
+        <button data-do="mode" data-mode="train">${T('Тренировка', 'Training')}</button>
+        <button data-do="mode" data-mode="rush">${T('На время', 'Rush')}</button>
+        <button data-do="mode" data-mode="mine">${T('Мои ошибки', 'My mistakes')}</button>
       </div>
-      <label class="field" id="themeField">Тема
-        <select id="theme"><option value="">Любая</option>${Object.entries(THEMES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
+      <label class="field" id="themeField">${T('Тема', 'Theme')}
+        <select id="theme"><option value="">${T('Любая', 'Any')}</option>${Object.entries(THEMES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
       </label>
       <div id="status" class="status" aria-live="polite"></div>
       <div id="buttons" class="row"></div>
@@ -91,13 +134,13 @@ export async function puzzles(app, signal, params) {
 
   const say = (title, text = '', tone = '') => { $('#status').className = `status ${tone}`; $('#status').innerHTML = `<h1>${title}</h1>${text ? `<p>${text}</p>` : ''}`; };
   const buttons = html => { $('#buttons').innerHTML = html; };
-  const side = () => chess.turn() === 'w' ? 'белых' : 'чёрных';
+  const toMove = () => chess.turn() === 'w' ? T('Ход белых', 'White to move') : T('Ход чёрных', 'Black to move');
 
   function stats() {
     const items = mode === 'rush'
-      ? [['Решено', rush?.score ?? 0], ['Ошибки', `${rush?.errors ?? 0} из 3`], ['Время', clock(rush?.left ?? RUSH_SECONDS)], ['Рекорд', store.bestRush]]
-      : mode === 'mine' ? [['Осталось', store.mistakes.length], ['Решено всего', store.solved]]
-      : [['Твой рейтинг', `${toChessCom(store.rating)}${delta ? ` <small class="${delta > 0 ? 'up' : 'down'}">${delta > 0 ? '+' : '−'}${Math.abs(delta)}</small>` : ''}`], ['Серия', store.streak], ['Решено', store.solved], ['В базе', pool.total.toLocaleString('ru')]];
+      ? [[T('Решено', 'Solved'), rush?.score ?? 0], [T('Ошибки', 'Mistakes'), `${rush?.errors ?? 0} ${T('из', 'of')} 3`], [T('Время', 'Time'), clock(rush?.left ?? RUSH_SECONDS)], [T('Рекорд', 'Best'), store.bestRush]]
+      : mode === 'mine' ? [[T('Осталось', 'Left'), store.mistakes.length], [T('Решено всего', 'Solved in total'), store.solved]]
+      : [[T('Твой рейтинг', 'Your rating'), `${toChessCom(store.rating)}${delta ? ` <small class="${delta > 0 ? 'up' : 'down'}">${delta > 0 ? '+' : '−'}${Math.abs(delta)}</small>` : ''}`], [T('Серия', 'Streak'), store.streak], [T('Решено', 'Solved'), store.solved], [T('В базе', 'In database'), pool.total.toLocaleString(T('ru', 'en'))]];
     $('#stats').innerHTML = items.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   }
   const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -108,8 +151,8 @@ export async function puzzles(app, signal, params) {
     $('#themeField').hidden = mode !== 'train';
     if (mode === 'rush') {
       board.lock(); board.show(new Chess(), { animated: false }); stats();
-      say('Пазлы на время', 'Три минуты, три ошибки. Каждый следующий пазл сложнее предыдущего.');
-      return buttons('<button class="main" data-do="rush">Начать</button>');
+      say(T('Пазлы на время', 'Puzzle rush'), T('Три минуты, три ошибки. Каждый следующий пазл сложнее предыдущего.', 'Three minutes, three mistakes. Each puzzle is harder than the last.'));
+      return buttons(`<button class="main" data-do="rush">${T('Начать', 'Start')}</button>`);
     }
     next_();
   }
@@ -120,13 +163,13 @@ export async function puzzles(app, signal, params) {
     if (mode === 'mine') {
       const m = store.mistakes[0];
       if (!m) {
-        board.show(new Chess(), { animated: false }); stats(); buttons('<a class="button main" href="#review">Разобрать партию</a>');
-        return say('Ошибок пока нет', 'Разбери свою партию, и твои промахи появятся здесь как пазлы.');
+        board.show(new Chess(), { animated: false }); stats(); buttons(`<a class="button main" href="#review">${T('Разобрать партию', 'Review a game')}</a>`);
+        return say(T('Ошибок пока нет', 'No mistakes yet'), T('Разбери свою партию, и твои промахи появятся здесь как пазлы.', 'Review one of your games and your mistakes will show up here as puzzles.'));
       }
       puzzle = { ...m, setup: null, themes: [] };
     } else puzzle = pick(rush ? 600 + rush.score * 60 : store.rating, mode === 'train' ? theme : '');
     if (!puzzle) {
-      say('Догружаю пазлы', 'Новые по этой теме закончились, ищу ещё в полной базе.'); buttons('');
+      say(T('Догружаю пазлы', 'Loading more puzzles'), T('Новые по этой теме закончились, ищу ещё в полной базе.', 'No new puzzles left on this theme, searching the full database.')); buttons('');
       for (let i = 0; i < 8 && !puzzle; i++) {
         try { await fetchMore(store.rating); } catch { break; }
         if (signal.aborted || token !== turnToken) return;
@@ -134,8 +177,8 @@ export async function puzzles(app, signal, params) {
       }
       if (signal.aborted || token !== turnToken) return;
       if (!puzzle) {
-        say('Новых пазлов не нашлось', 'Выбери другую тему или попробуй ещё раз. Для поиска в полной базе нужен интернет.');
-        return buttons('<button class="main" data-do="next">Искать ещё</button>');
+        say(T('Новых пазлов не нашлось', 'No new puzzles found'), T('Выбери другую тему или попробуй ещё раз. Для поиска в полной базе нужен интернет.', 'Pick another theme or try again. Searching the full database needs an internet connection.'));
+        return buttons(`<button class="main" data-do="next">${T('Искать ещё', 'Search again')}</button>`);
       }
     }
     chess = new Chess(puzzle.fen); step = 0; failed = false; finished = false; hints = 0;
@@ -144,15 +187,16 @@ export async function puzzles(app, signal, params) {
     if (signal.aborted || token !== turnToken) return;
     board.show(chess, { animated: false });
     if (puzzle.setup) {
-      say('Соперник делает ход'); buttons(''); stats();
+      say(T('Соперник делает ход', 'Opponent is moving')); buttons(''); stats();
       await wait(rush ? 200 : 450, signal).catch(() => {});
       if (signal.aborted || token !== turnToken) return;
       const m = playUci(chess, puzzle.setup);
       await board.show(chess, { last: m });
       if (signal.aborted || token !== turnToken) return;
     }
-    say(`Ход ${side()}`, mode === 'mine' ? `Твоя ошибка: ${esc(puzzle.from)}. Найди ход сильнее, чем ${esc(sanRu(puzzle.played))}.` : 'Найди лучший ход.');
-    buttons(rush ? '' : '<button data-do="hint">Подсказка</button><button data-do="solve">Показать решение</button>');
+    const where = esc(puzzle.from) + (puzzle.no ? `, ${T('ход', 'move')} ${puzzle.no}` : '');
+    say(toMove(), mode === 'mine' ? T(`Твоя ошибка: ${where}. Найди ход сильнее, чем ${esc(sanRu(puzzle.played))}.`, `Your mistake: ${where}. Find a stronger move than ${esc(sanRu(puzzle.played))}.`) : T('Найди лучший ход.', 'Find the best move.'));
+    buttons(rush ? '' : `<button data-do="hint">${T('Подсказка', 'Hint')}</button><button data-do="solve">${T('Показать решение', 'Show solution')}</button>`);
     stats(); ask();
   }
 
@@ -168,7 +212,7 @@ export async function puzzles(app, signal, params) {
       if (!failed) result(false);
       failed = true;
       if (rush) return rushAnswer(false);
-      say('Не тот ход', `${esc(sanRu(m.san))} не решает задачу. Попробуй ещё раз.`, 'bad');
+      say(T('Не тот ход', 'Wrong move'), T(`${esc(sanRu(m.san))} не решает задачу. Попробуй ещё раз.`, `${esc(sanRu(m.san))} does not solve it. Try again.`), 'bad');
       await wait(700, signal).catch(() => {});
       if (signal.aborted || token !== turnToken) return;
       chess = new Chess(fenBefore);
@@ -176,7 +220,7 @@ export async function puzzles(app, signal, params) {
     }
     step++;
     if (step >= puzzle.line.length || chess.isCheckmate()) return done();
-    say('Верно', 'Продолжай.', 'good');
+    say(T('Верно', 'Correct'), T('Продолжай.', 'Keep going.'), 'good');
     await wait(350, signal).catch(() => {});
     if (signal.aborted || token !== turnToken) return;
     const r = playUci(chess, puzzle.line[step++]);
@@ -192,9 +236,10 @@ export async function puzzles(app, signal, params) {
     if (mode === 'mine' && !failed && !hints) { store.mistakes.shift(); store.solved++; save(); }
     else if (mode === 'mine') { store.mistakes.push(store.mistakes.shift()); save(); }
     const tags = puzzle.themes.filter(t => THEMES[t]).map(t => THEMES[t]).join(', ');
-    say(failed ? 'Решено, но не с первого раза' : hints ? 'Решено с подсказкой' : 'Решено',
-      mode === 'mine' ? (failed ? 'Вернём эту позицию в конец очереди.' : 'Эта ошибка исправлена.') : `Сложность ${toChessCom(puzzle.rating)}. ${tags ? `Темы: ${tags}.` : ''}`, failed ? '' : 'good');
-    buttons('<button class="main" data-do="next">Следующий</button>'); stats();
+    say(failed ? T('Решено, но не с первого раза', 'Solved, but not on the first try') : hints ? T('Решено с подсказкой', 'Solved with a hint') : T('Решено', 'Solved'),
+      mode === 'mine' ? (failed ? T('Вернём эту позицию в конец очереди.', 'This position goes back to the end of the queue.') : T('Эта ошибка исправлена.', 'Mistake fixed.'))
+        : `${T('Сложность', 'Difficulty')} ${toChessCom(puzzle.rating)}. ${tags ? `${T('Темы', 'Themes')}: ${tags}.` : ''}`, failed ? '' : 'good');
+    buttons(`<button class="main" data-do="next">${T('Следующий', 'Next')}</button>`); stats();
   }
 
   /** Рейтинг меняется один раз за пазл, по первой попытке. */
@@ -233,8 +278,8 @@ export async function puzzles(app, signal, params) {
     const { score } = rush, record = score > store.bestRush;
     if (record) { store.bestRush = score; save(); }
     stats(); rush = null;
-    say(`Решено: ${score}`, record ? 'Это твой новый рекорд.' : `Рекорд: ${store.bestRush}.`, record ? 'good' : '');
-    buttons('<button class="main" data-do="rush">Ещё раз</button>');
+    say(`${T('Решено', 'Solved')}: ${score}`, record ? T('Это твой новый рекорд.', 'A new personal best.') : `${T('Рекорд', 'Best')}: ${store.bestRush}.`, record ? 'good' : '');
+    buttons(`<button class="main" data-do="rush">${T('Ещё раз', 'Again')}</button>`);
   }
 
   actions(app, {
@@ -246,7 +291,7 @@ export async function puzzles(app, signal, params) {
       if (!failed && !hints) result(false);
       hints++;
       const u = puzzle.line[step];
-      if (hints === 1) { board.hint(u.slice(0, 2)); say(`Ход ${side()}`, `Ходи фигурой с ${u.slice(0, 2)}. Ещё одна подсказка покажет весь ход.`); }
+      if (hints === 1) { board.hint(u.slice(0, 2)); say(toMove(), T(`Ходи фигурой с ${u.slice(0, 2)}. Ещё одна подсказка покажет весь ход.`, `Move the piece on ${u.slice(0, 2)}. Another hint shows the whole move.`)); }
       else board.arrow(u);
     },
     solve: async () => {
@@ -255,8 +300,8 @@ export async function puzzles(app, signal, params) {
       failed = finished = true; board.lock();
       const token = ++turnToken;
       const fen = chess.fen();
-      say('Решение', esc(lineToSan(fen, puzzle.line.slice(step), 12)));
-      buttons('<button class="main" data-do="next">Следующий</button>');
+      say(T('Решение', 'Solution'), esc(lineToSan(fen, puzzle.line.slice(step), 12)));
+      buttons(`<button class="main" data-do="next">${T('Следующий', 'Next')}</button>`);
       if (mode === 'mine') { store.mistakes.push(store.mistakes.shift()); save(); }
       for (const u of puzzle.line.slice(step)) {
         const m = playUci(chess, u);
@@ -268,7 +313,7 @@ export async function puzzles(app, signal, params) {
   }, signal);
   $('#theme').addEventListener('change', e => { theme = e.target.value; next_(); }, { signal });
 
-  say('Загружаю пазлы');
-  try { await loadPool(); } catch (e) { return say('Пазлы не загрузились', `${esc(e.message)}. Запусти «npm run data» и обнови страницу.`, 'bad'); }
+  say(T('Загружаю пазлы', 'Loading puzzles'));
+  try { await loadPool(); } catch (e) { return say(T('Пазлы не загрузились', 'Puzzles failed to load'), `${esc(e.message)}. ${T('Обнови страницу.', 'Reload the page.')}`, 'bad'); }
   if (!signal.aborted) setMode(mode);
 }

@@ -187,3 +187,8 @@ legend { color: var(--muted); font-size: .875rem; padding: 0 0 6px; }
 .marker.mark-pre { fill: #d64545; opacity: .55; }
 .stats dd small { font-size: .875rem; font-weight: 650; margin-left: 4px; }
 .stats dd small.up { color: #3d8b2f; } .stats dd small.down { color: #c2412f; }
+.top .lang { margin-left: auto; padding: 6px 12px; font-size: .875rem; }
+@media (max-width: 600px) {
+  .top .lang { order: 1; }
+  .top nav { order: 2; flex-basis: 100%; }
+}
